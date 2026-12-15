@@ -1,5 +1,7 @@
 // Platen web interface. No framework, no build step: this file is what runs.
 
+import { SUPPORTED_LOCALES, applyTranslations, getLocale, setLocale, t, tp } from './i18n.js';
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -78,7 +80,7 @@ function login() {
         resolve();
       } else {
         const err = $('#login-error');
-        err.textContent = 'That token is not valid.';
+        err.textContent = t('dlg.login.invalid');
         err.hidden = false;
       }
     };
@@ -106,18 +108,16 @@ async function busy(button, fn) {
 
 function ago(iso) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 45) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  if (s < 45) return t('time.justNow');
+  if (s < 3600) return t('time.minAgo', { n: Math.round(s / 60) });
+  if (s < 86400) return t('time.hAgo', { n: Math.round(s / 3600) });
+  return new Date(iso).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short' });
 }
 
 function bytes(n) {
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
   return `${(n / 1048576).toFixed(1)} MB`;
 }
-
-const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 const segAttr = (el) => (el.getAttribute('role') === 'tablist' ? 'aria-selected' : 'aria-pressed');
 
@@ -161,7 +161,7 @@ const state = {
 };
 
 const stateClass = { idle: 'ok', processing: 'busy', stopped: 'bad', completed: 'ok', pending: 'busy', held: 'warn', canceled: 'warn', aborted: 'bad', unknown: '' };
-const stateLabel = { idle: 'Ready', processing: 'Printing', stopped: 'Stopped', completed: 'Done', pending: 'Waiting', held: 'On hold', canceled: 'Cancelled', aborted: 'Failed', unknown: 'Unknown' };
+const stateText = (s) => t('state.' + (['idle', 'processing', 'stopped', 'completed', 'pending', 'held', 'canceled', 'aborted', 'unknown'].includes(s) ? s : 'unknown'), {});
 
 // ---- home --------------------------------------------------------------------
 
@@ -180,32 +180,32 @@ function printerCard(p) {
   const reasons = (p.state_reasons || []).map((r) => r.replace(/-(warning|report|error)$/, '').replaceAll('-', ' '));
   card.append(
     h('div', { class: 'device-head' },
-      h('div', {}, h('div', { class: 'device-name' }, p.name), h('div', { class: 'device-model' }, p.online ? (p.make_and_model || 'Printer') : 'Not reachable')),
-      h('span', { class: `pill ${pillClass}` }, p.online ? (stateLabel[p.state] ?? p.state) : 'Offline')),
+      h('div', {}, h('div', { class: 'device-name' }, p.name), h('div', { class: 'device-model' }, p.online ? (p.make_and_model || t('printer.defaultName')) : t('printer.notReachable'))),
+      h('span', { class: `pill ${pillClass}` }, p.online ? (stateText(p.state) || p.state) : t('state.offline'))),
   );
   if (!p.online) {
-    card.append(h('p', { class: 'note' }, p.error || 'The printer did not answer.'));
+    card.append(h('p', { class: 'note' }, p.error || t('printer.noAnswer')));
     return card;
   }
   if (p.markers?.length) {
-    card.append(h('div', { class: 'tanks', role: 'group', 'aria-label': 'Ink levels' }, p.markers.map((m) => {
+    card.append(h('div', { class: 'tanks', role: 'group', 'aria-label': t('printer.inkLevels') }, p.markers.map((m) => {
       const known = m.level >= 0;
       const low = known && m.level <= Math.max(m.low, 10);
-      return h('div', { class: 'tank' + (low ? ' low' : ''), title: `${m.name}: ${known ? m.level + '%' : 'unknown'}` },
+      return h('div', { class: 'tank' + (low ? ' low' : ''), title: `${m.name}: ${known ? m.level + '%' : t('printer.inkUnknown')}` },
         h('div', { class: 'tank-glass' }, h('div', { class: 'tank-liquid', style: { '--level': known ? m.level : 0, '--tank': tankColor(m) } })),
         h('span', { class: 'tank-pct' }, known ? `${m.level}%` : '?'),
         h('span', { class: 'tank-name' }, m.name.replace(/\(.*\)/, '').trim()));
     })));
   }
   const meta = h('div', { class: 'device-meta' });
-  if (p.media_labels?.length) meta.append(h('span', {}, 'Paper ', h('b', {}, [...new Set(p.media_labels)].slice(0, 2).join(', '))));
-  meta.append(h('span', {}, 'Queue ', h('b', {}, String(p.queued_jobs))));
-  if ((p.sides || []).length > 1) meta.append(h('span', {}, h('b', {}, 'Two-sided')));
+  if (p.media_labels?.length) meta.append(h('span', {}, t('printer.paper') + ' ', h('b', {}, [...new Set(p.media_labels)].slice(0, 2).join(', '))));
+  meta.append(h('span', {}, t('printer.queue') + ' ', h('b', {}, String(p.queued_jobs))));
+  if ((p.sides || []).length > 1) meta.append(h('span', {}, h('b', {}, t('printer.twoSided'))));
   if (reasons.length) meta.append(h('span', {}, h('b', {}, reasons.join(', '))));
   card.append(meta, h('div', { class: 'device-actions' },
-    h('a', { class: 'btn primary', href: '#/print' }, 'Print'),
-    h('button', { class: 'btn ghost', type: 'button', title: 'Make the printer flash, to see which one it is',
-      onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/identify`); toast(`${p.name} is flashing.`); }) }, 'Find it')));
+    h('a', { class: 'btn primary', href: '#/print' }, t('printer.print')),
+    h('button', { class: 'btn ghost', type: 'button', title: t('printer.findIt.title'),
+      onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/identify`); toast(t('printer.flashing', { name: p.name })); }) }, t('printer.findIt'))));
   return card;
 }
 
@@ -213,28 +213,28 @@ function scannerCard(s) {
   const card = h('article', { class: 'card device' });
   const busyNow = s.state === 'Processing';
   card.append(h('div', { class: 'device-head' },
-    h('div', {}, h('div', { class: 'device-name' }, s.name), h('div', { class: 'device-model' }, s.online ? (s.make_and_model || 'Scanner') : 'Not reachable')),
-    h('span', { class: `pill ${s.online ? (busyNow ? 'busy' : 'ok') : 'bad'}` }, s.online ? (busyNow ? 'Scanning' : 'Ready') : 'Offline')));
+    h('div', {}, h('div', { class: 'device-name' }, s.name), h('div', { class: 'device-model' }, s.online ? (s.make_and_model || t('scanner.defaultName')) : t('scanner.notReachable'))),
+    h('span', { class: `pill ${s.online ? (busyNow ? 'busy' : 'ok') : 'bad'}` }, s.online ? (busyNow ? t('scanner.scanning') : t('scanner.ready')) : t('state.offline'))));
   if (!s.online) {
-    card.append(h('p', { class: 'note' }, s.error || 'The scanner did not answer.'));
+    card.append(h('p', { class: 'note' }, s.error || t('scanner.noAnswer')));
     return card;
   }
   const meta = h('div', { class: 'device-meta' });
-  if (s.max_width_mm) meta.append(h('span', {}, 'Glass ', h('b', {}, `${Math.round(s.max_width_mm)} × ${Math.round(s.max_height_mm)} mm`)));
-  if (s.resolutions?.length) meta.append(h('span', {}, 'Up to ', h('b', {}, `${Math.max(...s.resolutions)} dpi`)));
-  if (s.sources?.includes('feeder')) meta.append(h('span', {}, h('b', {}, 'Document feeder')));
-  card.append(meta, h('div', { class: 'device-actions' }, h('a', { class: 'btn primary', href: '#/scan' }, 'Scan')));
+  if (s.max_width_mm) meta.append(h('span', {}, t('scanner.glass') + ' ', h('b', {}, `${Math.round(s.max_width_mm)} × ${Math.round(s.max_height_mm)} mm`)));
+  if (s.resolutions?.length) meta.append(h('span', {}, t('scanner.upTo') + ' ', h('b', {}, t('scanner.dpiValue', { dpi: Math.max(...s.resolutions) }))));
+  if (s.sources?.includes('feeder')) meta.append(h('span', {}, h('b', {}, t('scanner.feeder'))));
+  card.append(meta, h('div', { class: 'device-actions' }, h('a', { class: 'btn primary', href: '#/scan' }, t('scanner.scan'))));
   return card;
 }
 
 function paperlessCard() {
   const card = h('article', { class: 'card device' });
   card.append(h('div', { class: 'device-head' },
-    h('div', {}, h('div', { class: 'device-name' }, 'Paperless-ngx'), h('div', { class: 'device-model' }, 'Scans can be filed with one tap')),
-    h('span', { class: 'pill ok' }, 'Connected')));
+    h('div', {}, h('div', { class: 'device-name' }, 'Paperless-ngx'), h('div', { class: 'device-model' }, t('paperless.ready'))),
+    h('span', { class: 'pill ok' }, t('paperless.connected'))));
   const meta = h('div', { class: 'device-meta' });
-  if (state.meta) meta.append(h('span', {}, h('b', {}, String(state.meta.tags?.length || 0)), ' tags'), h('span', {}, h('b', {}, String(state.meta.correspondents?.length || 0)), ' correspondents'));
-  card.append(meta, h('div', { class: 'device-actions' }, h('a', { class: 'btn', href: state.info.paperless_url, target: '_blank', rel: 'noopener' }, 'Open Paperless')));
+  if (state.meta) meta.append(h('span', {}, h('b', {}, String(state.meta.tags?.length || 0)), ' ' + t('paperless.tagsCount')), h('span', {}, h('b', {}, String(state.meta.correspondents?.length || 0)), ' ' + t('paperless.correspondentsCount')));
+  card.append(meta, h('div', { class: 'device-actions' }, h('a', { class: 'btn', href: state.info.paperless_url, target: '_blank', rel: 'noopener' }, t('paperless.open'))));
   return card;
 }
 
@@ -242,39 +242,39 @@ function renderHome() {
   const grid = $('#device-grid');
   grid.replaceChildren(...state.printers.map(printerCard), ...state.scanners.map(scannerCard), ...(state.info?.paperless ? [paperlessCard()] : []));
   if (!state.printers.length && !state.scanners.length) {
-    grid.prepend(h('div', { class: 'empty' }, 'No printer or scanner is configured yet. Add them to platen.yaml and restart.'));
+    grid.prepend(h('div', { class: 'empty' }, t('home.noDevices')));
   }
   const recent = [
     ...state.jobs.slice(0, 4).map((j) => ({ at: j.created_at, row: jobRow(j) })),
     ...state.scans.slice(0, 4).map((s) => ({ at: s.created_at, row: scanRow(s) })),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5).map((x) => x.row);
-  $('#recent-list').replaceChildren(...(recent.length ? recent : [h('div', { class: 'empty' }, 'Nothing yet. Print or scan something.')]));
+  $('#recent-list').replaceChildren(...(recent.length ? recent : [h('div', { class: 'empty' }, t('home.noRecent'))]));
 }
 
 // ---- activity ----------------------------------------------------------------
 
 function jobRow(j) {
   const active = ['pending', 'processing', 'held', 'stopped'].includes(j.state);
-  const meta = [plural(j.pages * j.copies, 'page'), plural(j.sheets, 'sheet'), j.via, ago(j.created_at)].filter(Boolean).join(' · ');
+  const meta = [tp(j.pages * j.copies, 'unit.page.one', 'unit.page.many'), tp(j.sheets, 'unit.sheet.one', 'unit.sheet.many'), j.via, ago(j.created_at)].filter(Boolean).join(' · ');
   return h('div', { class: 'row' },
     h('div', { class: 'row-icon' }, icon(ICONS.print)),
     h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, j.title), h('div', { class: 'row-meta' }, meta)),
     h('div', { class: 'row-end' },
-      h('span', { class: `pill ${stateClass[j.state] ?? ''}` }, stateLabel[j.state] ?? j.state),
-      active && h('button', { class: 'link-btn', type: 'button', onclick: (ev) => busy(ev.currentTarget, async () => { await api('DELETE', `/jobs/${j.id}`); await refreshJobs(); }) }, 'Cancel')));
+      h('span', { class: `pill ${stateClass[j.state] ?? ''}` }, stateText(j.state) ?? j.state),
+      active && h('button', { class: 'link-btn', type: 'button', onclick: (ev) => busy(ev.currentTarget, async () => { await api('DELETE', `/jobs/${j.id}`); await refreshJobs(); }) }, t('activity.cancel'))));
 }
 
 function scanRow(s) {
   const first = s.pages[0];
   const filed = s.paperless;
-  const meta = [plural(s.pages.length, 'page'), `${s.dpi} dpi`, s.via, ago(s.created_at)].filter(Boolean).join(' · ');
+  const meta = [tp(s.pages.length, 'unit.page.one', 'unit.page.many'), t('scanner.dpiValue', { dpi: s.dpi }), s.via, ago(s.created_at)].filter(Boolean).join(' · ');
   return h('div', { class: 'row' },
     h('div', { class: 'row-icon' }, first ? h('img', { src: pageSrc(s.id, first, 480), alt: '', loading: 'lazy' }) : icon(ICONS.scan)),
-    h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, s.title || 'Untitled scan'), h('div', { class: 'row-meta' }, meta)),
+    h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, s.title || t('scan.untitled')), h('div', { class: 'row-meta' }, meta)),
     h('div', { class: 'row-end' },
       filed?.url ? h('a', { class: 'link-btn', href: filed.url, target: '_blank', rel: 'noopener' }, 'Paperless')
-        : filed ? h('span', { class: `pill ${filed.status === 'failure' ? 'bad' : 'busy'}` }, filed.status === 'failure' ? 'Not filed' : 'Filing') : null,
-      h('a', { class: 'link-btn', href: `#/scan/${s.id}` }, 'Open'),
+        : filed ? h('span', { class: `pill ${filed.status === 'failure' ? 'bad' : 'busy'}` }, filed.status === 'failure' ? t('activity.notFiled') : t('activity.filing')) : null,
+      h('a', { class: 'link-btn', href: `#/scan/${s.id}` }, t('activity.open')),
       h('a', { class: 'link-btn', href: `/api/v1/scans/${s.id}/document` }, 'PDF')));
 }
 
@@ -282,24 +282,24 @@ function queueRow(p, j) {
   const meta = [p.name, j.user, j.created_at && ago(j.created_at)].filter(Boolean).join(' · ');
   return h('div', { class: 'row' },
     h('div', { class: 'row-icon' }, icon(ICONS.print)),
-    h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, j.name || 'Private job'), h('div', { class: 'row-meta' }, meta)),
+    h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, j.name || t('activity.privateJob')), h('div', { class: 'row-meta' }, meta)),
     h('div', { class: 'row-end' },
-      h('span', { class: `pill ${stateClass[j.state] ?? ''}` }, stateLabel[j.state] ?? j.state),
-      h('button', { class: 'link-btn', type: 'button', onclick: (ev) => busy(ev.currentTarget, async () => { await api('DELETE', `/printers/${p.id}/queue/${j.id}`); await Promise.all([refreshQueues(), refreshJobs()]); }) }, 'Cancel')));
+      h('span', { class: `pill ${stateClass[j.state] ?? ''}` }, stateText(j.state) ?? j.state),
+      h('button', { class: 'link-btn', type: 'button', onclick: (ev) => busy(ev.currentTarget, async () => { await api('DELETE', `/printers/${p.id}/queue/${j.id}`); await Promise.all([refreshQueues(), refreshJobs()]); }) }, t('activity.cancel'))));
 }
 
 function renderQueues() {
   $('#queue-block').hidden = !state.printers.length;
   const ours = new Set(state.jobs.map((j) => `${j.printer}:${j.printer_job_id}`));
   const rows = state.queues.flatMap(({ printer, jobs, error }) => error
-    ? [h('div', { class: 'row' }, h('div', { class: 'row-meta' }, `${printer.name}: the queue could not be read (${error})`))]
+    ? [h('div', { class: 'row' }, h('div', { class: 'row-meta' }, t('activity.queueError', { printer: printer.name, error })))]
     : jobs.filter((j) => !['completed', 'canceled', 'aborted'].includes(j.state) && !ours.has(`${printer.id}:${j.id}`)).map((j) => queueRow(printer, j)));
-  $('#queue-list').replaceChildren(...(rows.length ? rows : [h('div', { class: 'empty' }, 'Nothing is waiting at the printers.')]));
+  $('#queue-list').replaceChildren(...(rows.length ? rows : [h('div', { class: 'empty' }, t('activity.queueEmpty'))]));
 }
 
 function renderActivity() {
-  $('#job-list').replaceChildren(...(state.jobs.length ? state.jobs.map(jobRow) : [h('div', { class: 'empty' }, 'No print jobs yet.')]));
-  $('#scan-list').replaceChildren(...(state.scans.length ? state.scans.map(scanRow) : [h('div', { class: 'empty' }, 'No scans yet.')]));
+  $('#job-list').replaceChildren(...(state.jobs.length ? state.jobs.map(jobRow) : [h('div', { class: 'empty' }, t('activity.noJobs'))]));
+  $('#scan-list').replaceChildren(...(state.scans.length ? state.scans.map(scanRow) : [h('div', { class: 'empty' }, t('activity.noScans'))]));
   renderQueues();
 }
 
@@ -317,14 +317,14 @@ function currentPrinter() {
 function mediaLabel(name) {
   const parts = name.split('_');
   if (parts.length < 3) return name;
-  const known = { a4: 'A4', a5: 'A5', a6: 'A6', a3: 'A3', letter: 'Letter', legal: 'Legal', b5: 'B5', 'index-4x6': 'Photo 10×15 (4×6 in)', '5x7': 'Photo 13×18 (5×7 in)' };
+  const known = { a4: 'A4', a5: 'A5', a6: 'A6', a3: 'A3', letter: t('media.letter'), legal: t('media.legal'), b5: 'B5', 'index-4x6': t('media.photo4x6'), '5x7': t('media.photo5x7') };
   return known[parts[1]] || `${parts[1]} (${parts[2]})`;
 }
 
 function renderPrintOptions() {
   const sel = $('#opt-printer');
   const keep = sel.value;
-  sel.replaceChildren(...state.printers.map((p) => h('option', { value: p.id, selected: keep ? p.id === keep : p.default }, p.name + (p.online ? '' : ' (offline)'))));
+  sel.replaceChildren(...state.printers.map((p) => h('option', { value: p.id, selected: keep ? p.id === keep : p.default }, p.name + (p.online ? '' : t('print.printer.offline')))));
   $('#opt-printer-wrap').hidden = state.printers.length < 2;
   const p = currentPrinter();
   const duplex = (p?.sides || []).some((s) => s.startsWith('two-sided'));
@@ -334,7 +334,7 @@ function renderPrintOptions() {
   const names = p?.media || [];
   const first = ['iso_a4_210x297mm', 'na_letter_8.5x11in', 'na_legal_8.5x14in', 'iso_a5_148x210mm', 'na_index-4x6_4x6in', 'na_5x7_5x7in'].filter((n) => names.includes(n));
   const rest = names.filter((n) => !first.includes(n) && !n.includes('borderless'));
-  media.replaceChildren(h('option', { value: '' }, p?.media_default ? `Loaded (${mediaLabel(p.media_default)})` : 'What the printer has loaded'),
+  media.replaceChildren(h('option', { value: '' }, p?.media_default ? t('print.paper.loaded', { media: mediaLabel(p.media_default) }) : t('print.paper.default')),
     ...[...first, ...rest].map((n) => h('option', { value: n, selected: n === keepMedia }, mediaLabel(n))));
   $('#tab-paperless').hidden = !state.info?.paperless;
 }
@@ -372,15 +372,15 @@ function checkPrint() {
     const body = printBody({ dry_run: true });
     $('#btn-print').disabled = !body;
     summary.classList.remove('bad');
-    if (!body) { summary.textContent = 'Choose something to print.'; return; }
-    summary.textContent = 'Checking the document…';
+    if (!body) { summary.textContent = t('print.summary.empty'); return; }
+    summary.textContent = t('print.summary.checking');
     try {
       const r = await api('POST', '/print', body);
       state.print.check = r;
       const p = r.pages * r.copies;
-      summary.replaceChildren(h('b', {}, plural(p, 'page')), ' on ', h('b', {}, plural(r.sheets, 'sheet')), ` of ${mediaLabel(r.media)}`,
-        r.document_pages !== r.pages ? ` (of ${r.document_pages} in the document)` : '',
-        r.format === 'image/pwg-raster' ? '. Platen converts it for this printer.' : '.');
+      summary.replaceChildren(h('b', {}, tp(p, 'unit.page.one', 'unit.page.many')), t('print.summary.on'), h('b', {}, tp(r.sheets, 'unit.sheet.one', 'unit.sheet.many')), t('print.summary.of', { media: mediaLabel(r.media) }),
+        r.document_pages !== r.pages ? t('print.summary.docPages', { n: r.document_pages }) : '',
+        r.format === 'image/pwg-raster' ? t('print.summary.raster') : '.');
     } catch (err) {
       $('#btn-print').disabled = true;
       summary.classList.add('bad');
@@ -393,8 +393,8 @@ function setFile(file) {
   state.print.file = file;
   const drop = $('#drop');
   drop.classList.toggle('has-file', !!file);
-  $('#drop-title').textContent = file ? file.name : 'Drop a file here';
-  $('#drop-hint').textContent = file ? `${bytes(file.size)} · tap to choose another` : 'or tap to choose. You can also paste a picture.';
+  $('#drop-title').textContent = file ? file.name : t('print.drop.title');
+  $('#drop-hint').textContent = file ? t('print.drop.selectedHint', { size: bytes(file.size) }) : t('print.drop.hint');
   checkPrint();
 }
 
@@ -408,7 +408,10 @@ async function doPrint(button) {
     } catch (err) {
       if (err.code !== 'confirmation_required') throw err;
       const d = err.details;
-      const ok = await confirmDialog('Use this much paper?', `This job takes ${plural(d.sheets, 'sheet')} of paper (${plural(d.pages, 'page')}, ${plural(d.copies, 'copy', 'copies')}).`, `Print ${plural(d.sheets, 'sheet')}`);
+      const sheets = tp(d.sheets, 'unit.sheet.one', 'unit.sheet.many');
+      const pages = tp(d.pages, 'unit.page.one', 'unit.page.many');
+      const copies = tp(d.copies, 'unit.copy.one', 'unit.copy.many');
+      const ok = await confirmDialog(t('print.confirm.title'), t('print.confirm.text', { sheets, pages, copies }), t('print.confirm.ok', { sheets }));
       if (!ok) return;
       body = printBody({ confirm: true });
       res = await api('POST', '/print', body);
@@ -430,8 +433,8 @@ function searchPaperless() {
         onclick: () => { state.print.paperlessId = d.id; searchPaperless(); checkPrint(); },
         onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') ev.currentTarget.click(); },
       }, h('div', { class: 'row-icon' }, icon(ICONS.doc)),
-        h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, d.title), h('div', { class: 'row-meta' }, [d.created, d.page_count && plural(d.page_count, 'page')].filter(Boolean).join(' · '))),
-        h('div', {}))) : [h('div', { class: 'empty' }, 'Nothing found.')]));
+        h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, d.title), h('div', { class: 'row-meta' }, [d.created, d.page_count && tp(d.page_count, 'unit.page.one', 'unit.page.many')].filter(Boolean).join(' · '))),
+        h('div', {}))) : [h('div', { class: 'empty' }, t('print.pl.empty'))]));
     } catch (err) {
       box.replaceChildren(h('div', { class: 'empty' }, err.message));
     }
@@ -532,15 +535,15 @@ function renderScan() {
   // The title is left alone while it is being typed.
   applyScanSettings(sc, { title: document.activeElement !== $('#scan-title') });
   strip.replaceChildren(...pages.map((p, i) => h('div', { class: 'thumb', 'data-page': p.id, 'aria-current': String(p.id === state.page), onclick: () => showPage(p.id) },
-    h('img', { src: pageSrc(sc.id, p, 480), alt: `Page ${i + 1}` }),
+    h('img', { src: pageSrc(sc.id, p, 480), alt: t('scan.pageN', { n: i + 1 }) }),
     h('span', { class: 'thumb-n' }, String(i + 1)),
     h('div', { class: 'thumb-tools' },
-      h('button', { type: 'button', title: 'Move earlier', disabled: i === 0, onclick: (ev) => { ev.stopPropagation(); movePage(p.id, i - 1); } }, '‹'),
-      h('button', { type: 'button', class: 'del', title: 'Remove this page', onclick: (ev) => { ev.stopPropagation(); removePage(p.id); } }, '×'),
-      h('button', { type: 'button', title: 'Move later', disabled: i === pages.length - 1, onclick: (ev) => { ev.stopPropagation(); movePage(p.id, i + 1); } }, '›')))));
+      h('button', { type: 'button', title: t('scan.moveEarlier'), disabled: i === 0, onclick: (ev) => { ev.stopPropagation(); movePage(p.id, i - 1); } }, '‹'),
+      h('button', { type: 'button', class: 'del', title: t('scan.removePage'), onclick: (ev) => { ev.stopPropagation(); removePage(p.id); } }, '×'),
+      h('button', { type: 'button', title: t('scan.moveLater'), disabled: i === pages.length - 1, onclick: (ev) => { ev.stopPropagation(); movePage(p.id, i + 1); } }, '›')))));
   strip.hidden = pages.length === 0;
   showPage(pages.some((p) => p.id === state.page) ? state.page : pages.at(-1)?.id || null);
-  $('#btn-scan').textContent = pages.length ? 'Add a page' : 'Scan';
+  $('#btn-scan').textContent = pages.length ? t('scan.addPage') : t('scan.button');
   $('#scan-after').hidden = pages.length === 0;
   $('#btn-download').href = sc ? `/api/v1/scans/${sc.id}/document` : '#';
   $('#btn-file').hidden = !state.info?.paperless;
@@ -550,8 +553,8 @@ function renderScan() {
   const filed = sc?.paperless;
   note.hidden = !filed;
   if (filed) {
-    note.replaceChildren(filed.status === 'success' ? 'Filed in Paperless. ' : filed.status === 'failure' ? `Paperless refused it: ${filed.message} ` : filed.status === 'unknown' ? `${filed.message}. ` : 'Paperless is importing it… ',
-      filed.url ? h('a', { href: filed.url, target: '_blank', rel: 'noopener' }, 'Open the document') : '');
+    note.replaceChildren(filed.status === 'success' ? t('scan.filed') : filed.status === 'failure' ? t('scan.refused', { message: filed.message }) : filed.status === 'unknown' ? `${filed.message}. ` : t('scan.importing'),
+      filed.url ? h('a', { href: filed.url, target: '_blank', rel: 'noopener' }, t('scan.openDoc')) : '');
   }
 }
 
@@ -621,8 +624,8 @@ async function fileScan(button) {
       correspondent: $('#file-correspondent').value.trim(), document_type: $('#file-type').value.trim(), created: $('#file-date').value, wait: true,
     });
     const f = state.scan.paperless;
-    if (f?.status === 'success') toast('Filed in Paperless.', { link: f.url && { href: f.url, text: 'Open' } });
-    else toast(f?.message || 'Paperless did not confirm the import yet.', { bad: f?.status === 'failure' });
+    if (f?.status === 'success') toast(t('scan.filedToast'), { link: f.url && { href: f.url, text: t('scan.open') } });
+    else toast(f?.message || t('scan.importPending'), { bad: f?.status === 'failure' });
     state.meta = null;
     renderScan();
     refreshScans();
@@ -637,7 +640,7 @@ async function copyScan(button) {
     try { res = await api('POST', `/scans/${state.scan.id}/print`, body); }
     catch (err) {
       if (err.code !== 'confirmation_required') throw err;
-      const ok = await confirmDialog('Use this much paper?', `The copy takes ${plural(err.details.sheets, 'sheet')} of paper.`, 'Print');
+      const ok = await confirmDialog(t('print.confirm.title'), t('scan.copyConfirm.text', { sheets: tp(err.details.sheets, 'unit.sheet.one', 'unit.sheet.many') }), t('scan.copyConfirm.ok'));
       if (!ok) return;
       res = await api('POST', `/scans/${state.scan.id}/print`, { ...body, confirm: true });
     }
@@ -661,7 +664,7 @@ function currentScanner() {
 function renderScanners() {
   const sel = $('#scan-scanner');
   const keep = sel.value;
-  sel.replaceChildren(...state.scanners.map((s) => h('option', { value: s.id, selected: keep ? s.id === keep : s.default }, s.name + (s.online ? '' : ' (offline)'))));
+  sel.replaceChildren(...state.scanners.map((s) => h('option', { value: s.id, selected: keep ? s.id === keep : s.default }, s.name + (s.online ? '' : t('print.printer.offline')))));
   $('#scan-scanner-wrap').hidden = state.scanners.length < 2;
   const s = currentScanner();
   const buttons = $$('#scan-dpi button');
@@ -672,7 +675,7 @@ function renderScanners() {
     if (first) setSeg($('#scan-dpi'), first.dataset.v);
   }
   $('#btn-scan').disabled = !s?.online;
-  $('#btn-scan').title = s?.online ? '' : 'The scanner is not reachable';
+  $('#btn-scan').title = s?.online ? '' : t('scanner.unavailable');
 }
 
 function initScan() {
@@ -713,7 +716,7 @@ async function refreshScans() { state.scans = (await api('GET', '/scans?limit=30
 
 async function refreshAfterPrint() {
   try { await refreshJobs(); }
-  catch { toast('The print was sent, but activity could not be refreshed. Check Activity before printing again.', { bad: true }); }
+  catch { toast(t('print.refreshError'), { bad: true }); }
 }
 
 function listen() {
@@ -739,7 +742,7 @@ async function route() {
     if (a.dataset.view === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  document.title = name === 'home' ? 'Platen' : `${name[0].toUpperCase()}${name.slice(1)} · Platen`;
+  document.title = t('title.' + name);
   if (name === 'scan' && arg && arg !== state.scan?.id) {
     try {
       state.scan = await api('GET', `/scans/${arg}`);
@@ -753,10 +756,38 @@ async function route() {
   window.scrollTo(0, 0);
 }
 
+function applyLocale() {
+  applyTranslations();
+  if (!state.print.file) {
+    $('#drop-title').textContent = t('print.drop.title');
+    $('#drop-hint').textContent = t('print.drop.hint');
+  } else {
+    $('#drop-hint').textContent = t('print.drop.selectedHint', { size: bytes(state.print.file.size) });
+  }
+  renderHome();
+  renderPrintOptions();
+  renderScanners();
+  renderActivity();
+  renderScan();
+  checkPrint();
+  const [, view = 'home'] = location.hash.split('/');
+  const name = ['print', 'scan', 'activity'].includes(view) ? view : 'home';
+  document.title = t('title.' + name);
+}
+
 function initChrome() {
   const root = document.documentElement;
   const saved = localStorage.getItem('platen-theme');
   if (saved) root.dataset.theme = saved;
+  const langSelect = $('#select-lang');
+  langSelect.replaceChildren(...SUPPORTED_LOCALES.map((l) => h('option', { value: l.code }, l.label)));
+  setLocale(getLocale());
+  langSelect.value = getLocale();
+  applyTranslations();
+  langSelect.addEventListener('change', () => {
+    setLocale(langSelect.value);
+    applyLocale();
+  });
   $('#btn-theme').addEventListener('click', () => {
     const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
     root.dataset.theme = dark ? 'light' : 'dark';
@@ -770,7 +801,7 @@ function initChrome() {
     $('#api-curl').textContent = `curl ${i.auth ? '-H "Authorization: Bearer <token>" ' : ''}-F file=@document.pdf -F copies=1 ${i.base_url}/api/v1/print`;
     const note = $('#connect-note');
     note.hidden = !i.trusted;
-    note.textContent = i.trusted ? 'This device is on a trusted network, so it needs no token. Agents and scripts on other networks do.' : '';
+    note.textContent = i.trusted ? t('dlg.connect.trusted') : '';
     $('#dlg-connect').showModal();
   });
 }
