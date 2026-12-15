@@ -720,3 +720,15 @@ func TestFilingExplainsAPaperlessUserThatCannotSeeTasks(t *testing.T) {
 		t.Errorf("filing state: %+v", sc.Paperless)
 	}
 }
+
+func TestFeederScanThatTimesOutMidPageFails(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 1
+	f.scanner.EmptyFeeder = "stall"
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Resolution: 75}); err == nil {
+		t.Errorf("a scan cut off by its deadline succeeded with %d page(s)", len(sc.Pages))
+	}
+}

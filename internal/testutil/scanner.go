@@ -56,8 +56,9 @@ type Scanner struct {
 	Feeder      bool
 	FeederPages int
 	// EmptyFeeder is how an empty feeder answers NextDocument: "" is 404,
-	// "empty" is 200 with no image, as AirSane does, and "truncated" is 200
-	// with a body shorter than its Content-Length.
+	// "empty" is 200 with no image, as AirSane does, "truncated" is 200
+	// with a body shorter than its Content-Length, and "stall" sends part of
+	// a page and then waits until the client gives up.
 	EmptyFeeder string
 }
 
@@ -150,6 +151,15 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 		case job.left == 0 && s.EmptyFeeder == "empty":
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.WriteHeader(http.StatusOK)
+		case job.left == 0 && s.EmptyFeeder == "stall":
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Content-Length", "4096")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte{0xFF, 0xD8})
+			w.(http.Flusher).Flush()
+			s.mu.Unlock()
+			<-r.Context().Done()
+			s.mu.Lock()
 		case job.left == 0 && s.EmptyFeeder == "truncated":
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.Header().Set("Content-Length", "4096")
