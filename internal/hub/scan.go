@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -700,9 +701,12 @@ func (h *Hub) FileScan(ctx context.Context, id string, req FileRequest) (*store.
 		defer cancel()
 		f := filed
 		t, err := h.paperless.WaitTask(ctx, task)
+		var apiErr *paperless.APIError
 		switch {
 		case err != nil && t != nil && t.Status == "failure":
 			f.Status, f.Message = "failure", t.Result
+		case errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden:
+			f.Status, f.Message = "unknown", "Paperless accepted the document, but this Paperless user lacks the view permission on tasks, so Platen cannot confirm the import"
 		case err != nil:
 			f.Status, f.Message = "unknown", err.Error()
 		default:

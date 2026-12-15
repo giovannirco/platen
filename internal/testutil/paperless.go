@@ -38,6 +38,9 @@ type Paperless struct {
 	nextID int
 	// FailImport makes every uploaded document fail in the background task.
 	FailImport bool
+	// HideTasks answers the tasks endpoint with 403, as Paperless does for a
+	// user without the view permission on tasks.
+	HideTasks bool
 }
 
 type named struct {
@@ -153,6 +156,10 @@ func (p *Paperless) serve(w http.ResponseWriter, r *http.Request) {
 			p.tasks[task] = doc.ID
 		}
 		_ = json.NewEncoder(w).Encode(task)
+
+	case path == "tasks" && p.HideTasks:
+		w.WriteHeader(http.StatusForbidden)
+		io.WriteString(w, `{"detail":"You do not have permission to perform this action."}`)
 
 	case path == "tasks":
 		id, ok := p.tasks[r.URL.Query().Get("task_id")]

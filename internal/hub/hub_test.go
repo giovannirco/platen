@@ -703,3 +703,20 @@ func TestScanRequestAdjustsEveryPage(t *testing.T) {
 		t.Errorf("invalid adjust: %v", err)
 	}
 }
+
+func TestFilingExplainsAPaperlessUserThatCannotSeeTasks(t *testing.T) {
+	f := newFixture(t, nil)
+	f.paperless.HideTasks = true
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err = f.hub.FileScan(ctx, sc.ID, hub.FileRequest{Wait: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc.Paperless.Status != "unknown" || !strings.Contains(sc.Paperless.Message, "view permission on tasks") {
+		t.Errorf("filing state: %+v", sc.Paperless)
+	}
+}
