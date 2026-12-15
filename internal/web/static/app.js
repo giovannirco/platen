@@ -228,23 +228,18 @@ function scannerCard(s) {
 
 function paperlessCard() {
   const card = h('article', { class: 'card device' });
-  const on = state.info?.paperless;
   card.append(h('div', { class: 'device-head' },
-    h('div', {}, h('div', { class: 'device-name' }, 'Paperless-ngx'), h('div', { class: 'device-model' }, on ? 'Scans can be filed with one tap' : 'Not connected')),
-    h('span', { class: `pill ${on ? 'ok' : ''}` }, on ? 'Connected' : 'Off')));
-  if (on) {
-    const meta = h('div', { class: 'device-meta' });
-    if (state.meta) meta.append(h('span', {}, h('b', {}, String(state.meta.tags?.length || 0)), ' tags'), h('span', {}, h('b', {}, String(state.meta.correspondents?.length || 0)), ' correspondents'));
-    card.append(meta, h('div', { class: 'device-actions' }, h('a', { class: 'btn', href: state.info.paperless_url, target: '_blank', rel: 'noopener' }, 'Open Paperless')));
-  } else {
-    card.append(h('p', { class: 'note' }, 'Add a paperless section to the configuration to file scans automatically.'));
-  }
+    h('div', {}, h('div', { class: 'device-name' }, 'Paperless-ngx'), h('div', { class: 'device-model' }, 'Scans can be filed with one tap')),
+    h('span', { class: 'pill ok' }, 'Connected')));
+  const meta = h('div', { class: 'device-meta' });
+  if (state.meta) meta.append(h('span', {}, h('b', {}, String(state.meta.tags?.length || 0)), ' tags'), h('span', {}, h('b', {}, String(state.meta.correspondents?.length || 0)), ' correspondents'));
+  card.append(meta, h('div', { class: 'device-actions' }, h('a', { class: 'btn', href: state.info.paperless_url, target: '_blank', rel: 'noopener' }, 'Open Paperless')));
   return card;
 }
 
 function renderHome() {
   const grid = $('#device-grid');
-  grid.replaceChildren(...state.printers.map(printerCard), ...state.scanners.map(scannerCard), paperlessCard());
+  grid.replaceChildren(...state.printers.map(printerCard), ...state.scanners.map(scannerCard), ...(state.info?.paperless ? [paperlessCard()] : []));
   if (!state.printers.length && !state.scanners.length) {
     grid.prepend(h('div', { class: 'empty' }, 'No printer or scanner is configured yet. Add them to platen.yaml and restart.'));
   }
