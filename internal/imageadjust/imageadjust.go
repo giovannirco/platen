@@ -6,7 +6,7 @@ package imageadjust
 import (
 	"fmt"
 	"image"
-	"image/draw"
+	"image/color"
 )
 
 // Settings describe how a page is adjusted. The zero value leaves it as scanned.
@@ -41,76 +41,80 @@ func (s Settings) Validate() error {
 }
 
 // Apply returns the adjusted image. A gray image stays gray. With zero
-// settings the image is returned as it is.
+// settings the image is returned as it is. The result is written in one pass
+// from img, so adjusting a page costs one more image of its size.
 func Apply(img image.Image, s Settings) image.Image {
 	if s.IsZero() {
 		return img
 	}
-	if g, ok := img.(*image.Gray); ok {
-		return adjustGray(g, s)
-	}
-	rgba := image.NewRGBA(img.Bounds())
-	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
-	return adjustRGBA(rgba, s)
-}
-
-func adjustGray(src *image.Gray, s Settings) *image.Gray {
-	b := src.Bounds()
-	out := image.NewGray(image.Rect(0, 0, b.Dx(), b.Dy()))
-	var hist [256]int
-	if s.AutoLevels {
-		for y := 0; y < b.Dy(); y++ {
-			for _, v := range src.Pix[y*src.Stride : y*src.Stride+b.Dx()] {
-				hist[v]++
-			}
-		}
-	}
-	table := toneTable(s, hist)
-	for y := 0; y < b.Dy(); y++ {
-		row := src.Pix[y*src.Stride : y*src.Stride+b.Dx()]
-		dst := out.Pix[y*out.Stride : y*out.Stride+b.Dx()]
-		for x, v := range row {
-			dst[x] = table[v]
-		}
-	}
-	if s.Rotate == 0 {
-		return out
-	}
-	rot := image.NewGray(rotatedRect(out.Bounds(), s.Rotate))
-	w, h := b.Dx(), b.Dy()
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			nx, ny := rotatePoint(x, y, w, h, s.Rotate)
-			rot.Pix[ny*rot.Stride+nx] = out.Pix[y*out.Stride+x]
-		}
-	}
-	return rot
-}
-
-func adjustRGBA(img *image.RGBA, s Settings) *image.RGBA {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	var hist [256]int
 	if s.AutoLevels {
-		for i := 0; i+3 < len(img.Pix); i += 4 {
-			hist[luma(img.Pix[i], img.Pix[i+1], img.Pix[i+2])]++
-		}
+		histogram(img, &hist)
 	}
 	table := toneTable(s, hist)
-	for i := 0; i+3 < len(img.Pix); i += 4 {
-		img.Pix[i], img.Pix[i+1], img.Pix[i+2] = table[img.Pix[i]], table[img.Pix[i+1]], table[img.Pix[i+2]]
+	out := rotatedRect(b, s.Rotate)
+	switch src := img.(type) {
+	case *image.Gray:
+		dst := image.NewGray(out)
+		for y := 0; y < h; y++ {
+			row := src.Pix[src.PixOffset(b.Min.X, b.Min.Y+y):]
+			for x := 0; x < w; x++ {
+				nx, ny := rotatePoint(x, y, w, h, s.Rotate)
+				dst.Pix[ny*dst.Stride+nx] = table[row[x]]
+			}
+		}
+		return dst
+	case *image.YCbCr:
+		dst := image.NewRGBA(out)
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				yi, ci := src.YOffset(b.Min.X+x, b.Min.Y+y), src.COffset(b.Min.X+x, b.Min.Y+y)
+				r, g, bl := color.YCbCrToRGB(src.Y[yi], src.Cb[ci], src.Cr[ci])
+				nx, ny := rotatePoint(x, y, w, h, s.Rotate)
+				i := ny*dst.Stride + nx*4
+				dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = table[r], table[g], table[bl], 0xFF
+			}
+		}
+		return dst
+	default:
+		dst := image.NewRGBA(out)
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				c := color.RGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.RGBA)
+				nx, ny := rotatePoint(x, y, w, h, s.Rotate)
+				i := ny*dst.Stride + nx*4
+				dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = table[c.R], table[c.G], table[c.B], c.A
+			}
+		}
+		return dst
 	}
-	if s.Rotate == 0 {
-		return img
-	}
-	rot := image.NewRGBA(rotatedRect(image.Rect(0, 0, w, h), s.Rotate))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			nx, ny := rotatePoint(x, y, w, h, s.Rotate)
-			copy(rot.Pix[ny*rot.Stride+nx*4:ny*rot.Stride+nx*4+4], img.Pix[y*img.Stride+x*4:y*img.Stride+x*4+4])
+}
+
+func histogram(img image.Image, hist *[256]int) {
+	b := img.Bounds()
+	switch src := img.(type) {
+	case *image.Gray:
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for _, v := range src.Pix[src.PixOffset(b.Min.X, y):src.PixOffset(b.Max.X, y)] {
+				hist[v]++
+			}
+		}
+	case *image.YCbCr:
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for _, v := range src.Y[src.YOffset(b.Min.X, y) : src.YOffset(b.Max.X-1, y)+1] {
+				hist[v]++
+			}
+		}
+	default:
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+				hist[luma(c.R, c.G, c.B)]++
+			}
 		}
 	}
-	return rot
 }
 
 func luma(r, g, b uint8) uint8 {
@@ -166,6 +170,8 @@ func rotatedRect(r image.Rectangle, deg int) image.Rectangle {
 
 func rotatePoint(x, y, w, h, deg int) (int, int) {
 	switch deg {
+	case 0:
+		return x, y
 	case 90:
 		return h - 1 - y, x
 	case 180:
