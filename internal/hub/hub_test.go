@@ -563,3 +563,28 @@ func TestFeederScanStopsWhenAnEmptyFeederSendsATruncatedBody(t *testing.T) {
 		t.Errorf("%d pages, want 2", len(sc.Pages))
 	}
 }
+
+func TestQueueListsAndCancelsPrinterJobs(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := context.Background()
+	f.raster.Pending = true
+	if _, err := f.hub.Print(ctx, hub.PrintRequest{Source: hub.Source{Text: "hello"}}); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := f.hub.QueueJobs(ctx, "inkjet", "", 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("queue: %+v, %v", jobs, err)
+	}
+	if err := f.hub.CancelQueueJob(ctx, "inkjet", jobs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if !f.raster.Jobs()[0].Canceled {
+		t.Error("the printer job was not canceled")
+	}
+	if jobs, _ := f.hub.QueueJobs(ctx, "inkjet", "", 10); len(jobs) != 0 {
+		t.Errorf("a canceled job is still queued: %+v", jobs)
+	}
+	if _, err := f.hub.QueueJobs(ctx, "nope", "", 10); !errors.Is(err, hub.ErrNotFound) {
+		t.Errorf("unknown printer: %v", err)
+	}
+}
