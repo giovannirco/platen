@@ -550,7 +550,7 @@ function renderScan() {
   const filed = sc?.paperless;
   note.hidden = !filed;
   if (filed) {
-    note.replaceChildren(filed.status === 'success' ? 'Filed in Paperless. ' : filed.status === 'failure' ? `Paperless refused it: ${filed.message} ` : 'Paperless is importing it… ',
+    note.replaceChildren(filed.status === 'success' ? 'Filed in Paperless. ' : filed.status === 'failure' ? `Paperless refused it: ${filed.message} ` : filed.status === 'unknown' ? `${filed.message}. ` : 'Paperless is importing it… ',
       filed.url ? h('a', { href: filed.url, target: '_blank', rel: 'noopener' }, 'Open the document') : '');
   }
 }
