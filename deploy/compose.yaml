@@ -6,7 +6,7 @@
 # Copy platen.example.yaml to the working directory as platen.yaml first.
 services:
   platen:
-    image: ghcr.io/giovannirco/platen:0.1.2
+    image: ghcr.io/giovannirco/platen:0.2.0
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

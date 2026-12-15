@@ -14,7 +14,7 @@ It is one static binary. It needs no CUPS, no SANE, no Ghostscript and no driver
 
 ![The home page: ink levels, scanner and Paperless status](docs/img/home.png)
 
-> **Status: early, and not a finished product.** 0.1.x is a personal homelab server with a test suite. It has been used with one printer model (see [Tested with](#tested-with)). The supported install is a binary and systemd on an LXC. Compose and Kubernetes files are examples. Reports from other devices are welcome.
+> **Status: early.** Platen started as a homelab server and has a thorough test suite against fake devices, but it has been checked on few real devices (see [Tested with](#tested-with)). The supported install is a binary and systemd. Compose and Kubernetes files are examples. Reports from other devices are welcome.
 
 Download binaries for Linux, macOS and Windows from [Releases](https://github.com/giovannirco/platen/releases). See the [changelog](CHANGELOG.md) for changes and the [upgrade guide](docs/deployment.md) for existing installations.
 
@@ -33,13 +33,14 @@ Three things were missing at my house:
 - PDF, JPEG, PNG, GIF, TIFF, WebP, BMP and plain text; from an upload, a URL, a Paperless document, an earlier scan, or a file path you allow.
 - Works with printers that take PDF (sent untouched) and with printers that don't (rendered in-process and sent as PWG Raster).
 - Copies, two-sided printing in the IPP attributes (including the back-side rotation raster printers ask for), colour or black, draft/normal/high quality, paper size, page ranges. Duplex has not been checked on paper on the Canon; see [Tested with](#tested-with).
-- Ink or toner levels, paper, printer state and queue.
+- Ink or toner levels, paper and printer state. Activity shows the jobs waiting at each printer, including those sent from other computers, and can cancel them.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.
 
 **Scan**
 
 - Flatbed and document feeder, colour or gray, 75 to 1200 dpi, common paper sizes or a custom area.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
+- Rotate a page and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
 - Photocopy: scan, then print.
 
 **Paperless-ngx**
@@ -49,7 +50,7 @@ Three things were missing at my house:
 
 **For agents (MCP)**
 
-- Ten tools with output schemas and annotations; scans come back as pictures the model can read.
+- Eleven tools with output schemas and annotations; scans come back as pictures the model can read.
 - Asks the *person* (not the model) before using a lot of paper, and between flatbed pages, through the protocol's elicitation mechanism.
 - Stateless Streamable HTTP endpoint (protocol revision 2026-07-28) and stdio; older clients work too.
 - Two interactive views for hosts that support MCP Apps: printer status with ink gauges, and the scanned page with "scan next page".
@@ -69,7 +70,7 @@ A CUPS queue works as a printer too: `ipp://<cups-host>:631/printers/<queue>`.
 
 ### 2. Run it
 
-With Go 1.27.4 or newer:
+With Go 1.27.5 or newer:
 
 ```sh
 go install github.com/giovannirco/platen/cmd/platen@latest
@@ -97,10 +98,10 @@ docker run --rm -p 127.0.0.1:8080:8080 -v platen-data:/data \
   -e PLATEN_PRINTER_URI=ipp://192.0.2.20/ipp/print \
   -e PLATEN_SCANNER_URL=http://192.0.2.20/eSCL \
   -e PLATEN_BASE_URL=http://127.0.0.1:8080 \
-  ghcr.io/giovannirco/platen:0.1.3
+  ghcr.io/giovannirco/platen:0.2.0
 ```
 
-To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v0.1.3](https://github.com/giovannirco/platen/releases/tag/v0.1.3); verify the release checksums before installing a binary.
+To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v0.2.0](https://github.com/giovannirco/platen/releases/tag/v0.2.0); verify the release checksums before installing a binary.
 
 The supported production install is a binary and systemd. Compose and Kubernetes examples are in [`deploy/`](deploy/) and are not that path. See [docs/deployment.md](docs/deployment.md).
 
@@ -189,6 +190,7 @@ Then just ask: *"Scan the page on the printer and tell me what it is"*, *"File i
 | `print_document` | Print from a URL, Paperless, a scan, text, a file or inline content; `dry_run` reports pages and sheets |
 | `list_print_jobs` / `cancel_print_job` | History and cancelling |
 | `scan_document` | Scan a page and return it as a picture and a PDF; `scan_id` adds a page to the same document |
+| `adjust_scan_page` | Rotate a page or make a faint one readable; reversible |
 | `list_scans` / `delete_scan` | Scans held by Platen |
 | `file_scan_in_paperless` | File a scan with title, tags, correspondent, type and date |
 | `search_paperless` | Find documents to print |
@@ -251,18 +253,19 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 - A request that gets in without a token is only served under a host name Platen knows (protection against DNS rebinding), and cross-site browser requests are refused.
 - Printing by URL does not reach private, loopback or link-local addresses unless you allow it (`fetch.allow_private_networks`). The default is still to allow public URLs. Turning that off by default is a later change.
 - Printing files by path is off until you list directories in `fetch.allowed_dirs`; hidden files are never read.
-- For Paperless, use a user that can upload and search, not an admin, and pass the token through the environment or `token_file`.
-- `/healthz` is process liveness. `/readyz` and `/metrics` are new in 0.1.2: they check devices and are unauthenticated. Do not publish them on the internet. On 0.1.1 those paths are not probes; the web UI returns HTTP 200 and the SPA HTML, which a blackbox "200 means up" check will misread. Until an install is on 0.1.2, use `/healthz` and `/api/v1/info`.
+- For Paperless, use a user that is not an admin, with the permissions listed in [SECURITY.md](SECURITY.md#paperless), and pass the token through the environment or `token_file`.
+- `/healthz` is process liveness. `/readyz` and `/metrics` check devices and are unauthenticated. Do not publish them on the internet.
 - A printer is a physical thing: the sheet limits exist so that a confused agent or script can't empty the paper tray.
 
 ## Tested with
 
 | Device or software | What was actually checked |
 |---|---|
-| Canon PIXMA G6010 / G6000 series | Raster-only (no PDF). Printing, flatbed scan and ink levels were checked on the real device. **Duplex was not checked on paper.** The document feeder (ADF) is untested. URF (Apple Raster) is not implemented |
+| Canon PIXMA G6010 / G6000 series | Raster-only (no PDF). Printing, flatbed scan and ink levels were checked on the real device. **Duplex was not checked on paper.** URF (Apple Raster) is not implemented |
+| Brother DS-640 behind [AirSane](https://github.com/SimulPiscator/AirSane) | Document feeder scans, reported by a user ([#23](https://github.com/giovannirco/platen/issues/23)) |
 | CUPS 2.4 queue | PDF passthrough |
 | Paperless-ngx 3.2 | Filing, search, printing a stored document |
-| Go MCP SDK 1.8 clients | stdio and stateless HTTP, protocol 2026-07-28. One Platen process; the scan store is a local directory |
+| Go MCP SDK 1.9 clients | stdio and stateless HTTP, protocol 2026-07-28. One Platen process; the scan store is a local directory |
 | MCP Inspector (TypeScript SDK) | every tool, prompt and resource over HTTP |
 | MCP Apps reference host (ext-apps 2.0) | both views, with calls from the view back to Platen |
 
@@ -271,8 +274,8 @@ Platen should work with any printer that supports IPP with PDF, JPEG or PWG Rast
 Known limits:
 
 - Office documents are not converted. Print them to PDF first.
-- Duplex is implemented and unverified on the Canon (homelab follow-up 158).
-- A document feeder is implemented and has not been tested on hardware.
+- Duplex is implemented and unverified on paper.
+- Scanned pages can be rotated and corrected, but not yet cropped or deskewed.
 - URF (Apple Raster) is not implemented. The tested printer also accepts PWG Raster.
 - There is no per-tool permission model. See [SECURITY.md](SECURITY.md).
 
