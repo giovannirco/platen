@@ -154,6 +154,7 @@ const state = {
   info: null, printers: [], scanners: [], jobs: [], scans: [],
   devicesKey: '',        // what the device lists looked like when last rendered
   meta: null,            // Paperless tags, correspondents, types
+  queues: [],
   print: { source: 'file', file: null, paperlessId: 0, copies: 1, check: null },
   scan: null,            // the scan being worked on
   page: null,            // id of the page shown on the stage
@@ -277,9 +278,29 @@ function scanRow(s) {
       h('a', { class: 'link-btn', href: `/api/v1/scans/${s.id}/document` }, 'PDF')));
 }
 
+function queueRow(p, j) {
+  const meta = [p.name, j.user, j.created_at && ago(j.created_at)].filter(Boolean).join(' · ');
+  return h('div', { class: 'row' },
+    h('div', { class: 'row-icon' }, icon(ICONS.print)),
+    h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, j.name || 'Private job'), h('div', { class: 'row-meta' }, meta)),
+    h('div', { class: 'row-end' },
+      h('span', { class: `pill ${stateClass[j.state] ?? ''}` }, stateLabel[j.state] ?? j.state),
+      h('button', { class: 'link-btn', type: 'button', onclick: (ev) => busy(ev.currentTarget, async () => { await api('DELETE', `/printers/${p.id}/queue/${j.id}`); await Promise.all([refreshQueues(), refreshJobs()]); }) }, 'Cancel')));
+}
+
+function renderQueues() {
+  $('#queue-block').hidden = !state.printers.length;
+  const ours = new Set(state.jobs.map((j) => `${j.printer}:${j.printer_job_id}`));
+  const rows = state.queues.flatMap(({ printer, jobs, error }) => error
+    ? [h('div', { class: 'row' }, h('div', { class: 'row-meta' }, `${printer.name}: the queue could not be read (${error})`))]
+    : jobs.filter((j) => !['completed', 'canceled', 'aborted'].includes(j.state) && !ours.has(`${printer.id}:${j.id}`)).map((j) => queueRow(printer, j)));
+  $('#queue-list').replaceChildren(...(rows.length ? rows : [h('div', { class: 'empty' }, 'Nothing is waiting at the printers.')]));
+}
+
 function renderActivity() {
   $('#job-list').replaceChildren(...(state.jobs.length ? state.jobs.map(jobRow) : [h('div', { class: 'empty' }, 'No print jobs yet.')]));
   $('#scan-list').replaceChildren(...(state.scans.length ? state.scans.map(scanRow) : [h('div', { class: 'empty' }, 'No scans yet.')]));
+  renderQueues();
 }
 
 // ---- print -------------------------------------------------------------------
@@ -651,6 +672,11 @@ async function refreshDevices() {
   renderHome(); renderPrintOptions(); renderScanners();
 }
 async function refreshJobs() { state.jobs = (await api('GET', '/jobs?limit=30')).jobs; renderHome(); renderActivity(); }
+async function refreshQueues() {
+  state.queues = await Promise.all(state.printers.map((printer) => api('GET', `/printers/${printer.id}/queue?limit=20`)
+    .then((r) => ({ printer, jobs: r.jobs || [] }), (err) => ({ printer, jobs: [], error: err.message }))));
+  renderQueues();
+}
 async function refreshScans() { state.scans = (await api('GET', '/scans?limit=30')).scans || []; renderHome(); renderActivity(); }
 
 async function refreshAfterPrint() {
@@ -691,6 +717,7 @@ async function route() {
   }
   if (name === 'scan') renderScan();
   if (name === 'print') checkPrint();
+  if (name === 'activity') refreshQueues().catch(() => {});
   window.scrollTo(0, 0);
 }
 
@@ -728,7 +755,11 @@ async function main() {
   }
   await route();
   listen();
-  setInterval(() => { if (!document.hidden) refreshDevices().catch(() => {}); }, 15000);
+  setInterval(() => {
+    if (document.hidden) return;
+    refreshDevices().catch(() => {});
+    if (!$('#view-activity').hidden) refreshQueues().catch(() => {});
+  }, 15000);
 }
 
 main();

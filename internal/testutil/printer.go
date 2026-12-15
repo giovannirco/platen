@@ -24,6 +24,7 @@ type PrintedJob struct {
 	Document []byte
 	Attrs    map[string]string // job template attributes, as text
 	Canceled bool
+	Pending  bool
 }
 
 // Printer is a fake IPP printer.
@@ -38,6 +39,8 @@ type Printer struct {
 	Busy bool
 	// PageRanges is the page-ranges-supported attribute.
 	PageRanges bool
+	// Pending keeps new jobs waiting in the queue until they are canceled.
+	Pending bool
 	// Down makes the printer answer every request with an HTTP error, as a
 	// printer in a broken state or a wrong address would.
 	Down atomic.Bool
@@ -138,7 +141,7 @@ func (p *Printer) serve(w http.ResponseWriter, r *http.Request) {
 			resp.Code = goipp.Code(goipp.StatusErrorNotAcceptingJobs)
 			break
 		}
-		job := &PrintedJob{Document: doc, Attrs: map[string]string{}}
+		job := &PrintedJob{Document: doc, Attrs: map[string]string{}, Pending: p.Pending}
 		if v := op["job-name"]; len(v) > 0 {
 			job.Name = v[0].V.String()
 		}
@@ -182,8 +185,15 @@ func (p *Printer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 
 	case goipp.OpGetJobs:
+		which := "not-completed"
+		if v := op["which-jobs"]; len(v) > 0 {
+			which = v[0].V.String()
+		}
 		p.mu.Lock()
 		for _, job := range p.jobs {
+			if (which == "completed") == (job.Pending && !job.Canceled) {
+				continue
+			}
 			var g goipp.Attributes
 			p.jobAttributes(&g, job)
 			resp.Groups = append(resp.Groups, goipp.Group{Tag: goipp.TagJobGroup, Attrs: g})
@@ -210,6 +220,9 @@ func (p *Printer) serve(w http.ResponseWriter, r *http.Request) {
 
 func (p *Printer) jobAttributes(g *goipp.Attributes, job *PrintedJob) {
 	state, reason := 9, "job-completed-successfully"
+	if job.Pending {
+		state, reason = 3, "job-queued"
+	}
 	if job.Canceled {
 		state, reason = 7, "job-canceled-by-user"
 	}
