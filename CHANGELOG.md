@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.2.0](https://github.com/giovannirco/platen/releases/tag/v0.2.0) — 2026-12-15
+
+### Security
+
+- Build with Go 1.27.5, which fixes GO-2026-7052 in the standard library's HTTP/2 code. `govulncheck` (now 1.11.0) flagged it on 1.27.4.
+- Release images are signed with cosign 3 (cosign-installer 4.1.4). Verify images from this release on with cosign 3 or newer.
+- Private vulnerability reporting and Dependabot security updates are enabled on the repository.
+
+### Added
+
+- Scanned pages can be rotated in 90° steps and corrected with auto levels, brightness and contrast, applied by Platen whatever the scanner offers ([#24](https://github.com/giovannirco/platen/issues/24)). The scanned original is kept, every change is rendered from it, and clearing the settings restores the scan. Available in the scan view, as `POST /api/v1/scans/{id}/pages/{page}/adjust`, as the MCP tool `adjust_scan_page`, and as `adjust` on a new scan to apply to every page.
+- Activity lists the jobs waiting at each printer, including those sent from other computers, and can cancel them ([#19](https://github.com/giovannirco/platen/issues/19)).
+- SECURITY.md lists the Paperless-ngx permissions Platen needs ([#25](https://github.com/giovannirco/platen/issues/25)).
+
+### Fixed
+
+- A feeder scan no longer fails after the last page when the scanner answers the empty feeder with 200 and no image, as AirSane does ([#23](https://github.com/giovannirco/platen/issues/23)).
+- A feeder scan cut off by its deadline or canceled mid-page reports an error instead of returning the pages before it as a complete scan.
+- Filing with a Paperless user that may not view tasks reports that the upload was accepted and which permission is missing, instead of a bare HTTP 403.
+
+### Changed
+
+- The home page shows the Paperless card only when Paperless is configured ([#19](https://github.com/giovannirco/platen/issues/19)).
+- Update the MCP Go SDK to 1.9.1, go-pdfium to 1.21.6, jsonschema-go to 0.4.4, x/image to 0.49.0 and x/text to 0.45.0, and the release workflow's actions.
+- The deployment guide is general instead of describing one private installation.
+
+### Upgrade notes
+
+- No configuration or data migration. Page images are served at the same address after an adjustment; the web interface adds a version parameter, so other clients that cache `/api/v1/scans/{id}/pages/{page}/image` should refetch after adjusting a page.
+
 ## [0.1.3](https://github.com/giovannirco/platen/releases/tag/v0.1.3) — 2026-11-12
 
 ### Security
