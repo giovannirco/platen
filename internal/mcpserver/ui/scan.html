@@ -73,6 +73,32 @@
   const $ = (id) => document.getElementById(id);
   let scan = null;
 
+  const isEs = (navigator.language || '').toLowerCase().startsWith('es');
+  if (isEs) {
+    document.documentElement.lang = 'es';
+    document.title = 'Escanear';
+    $('empty').textContent = 'Escaneando…';
+    $('preview').alt = 'Última página escaneada';
+    $('next').textContent = 'Escanear siguiente página';
+    $('file').textContent = 'Archivar en Paperless';
+    $('save').textContent = 'Abrir PDF';
+  }
+  const str = isEs ? {
+    pageOne: ' página', pageMany: ' páginas', untitled: 'Escaneo sin título',
+    gray: 'Gris', color: 'Color', dpi: ' ppp',
+    filed: (id) => `Archivado en Paperless como documento ${id}.`,
+    refused: (m) => `Paperless lo rechazó: ${m}`,
+    scanningNext: 'Escaneando la siguiente página…', scanFailed: 'el escaneo falló',
+    pageAdded: (n) => `Página ${n} añadida.`, askedAssistant: 'Se pidió al asistente que lo archive.',
+  } : {
+    pageOne: ' page', pageMany: ' pages', untitled: 'Untitled scan',
+    gray: 'Gray', color: 'Colour', dpi: ' dpi',
+    filed: (id) => 'Filed in Paperless as document ' + id + '.',
+    refused: (m) => 'Paperless refused it: ' + m,
+    scanningNext: 'Scanning the next page…', scanFailed: 'the scan failed',
+    pageAdded: (n) => 'Page ' + n + ' added.', askedAssistant: 'Asked the assistant to file it.',
+  };
+
   function note(text, kind) { const n = $('note'); n.textContent = text || ''; n.className = 'note' + (kind ? ' ' + kind : ''); }
 
   // A tool result carries the scan as structured content and the newest pages
@@ -85,13 +111,13 @@
     const pictures = (result.content || []).filter((c) => c.type === 'image' && c.data);
     const last = pictures[pictures.length - 1];
     if (last) $('preview').src = 'data:' + (last.mimeType || 'image/jpeg') + ';base64,' + last.data;
-    $('count').textContent = s.page_count + (s.page_count === 1 ? ' page' : ' pages');
-    $('title').textContent = s.title || 'Untitled scan';
-    $('meta').textContent = [s.color === 'gray' ? 'Gray' : 'Colour', s.dpi + ' dpi', s.scan_id].join(' · ');
+    $('count').textContent = s.page_count + (s.page_count === 1 ? str.pageOne : str.pageMany);
+    $('title').textContent = s.title || str.untitled;
+    $('meta').textContent = [s.color === 'gray' ? str.gray : str.color, s.dpi + str.dpi, s.scan_id].join(' · ');
     const filed = s.paperless;
     $('file').hidden = !!(filed && filed.status === 'success');
-    if (filed && filed.status === 'success') note('Filed in Paperless as document ' + filed.document_id + '.', 'ok');
-    else if (filed && filed.status === 'failure') note('Paperless refused it: ' + (filed.message || ''), 'bad');
+    if (filed && filed.status === 'success') note(str.filed(filed.document_id), 'ok');
+    else if (filed && filed.status === 'failure') note(str.refused(filed.message || ''), 'bad');
   }
 
   function theme(ctx) {
@@ -121,12 +147,12 @@
 
   $('next').addEventListener('click', async () => {
     if (!scan) return;
-    $('next').disabled = true; $('beam').hidden = false; note('Scanning the next page…');
+    $('next').disabled = true; $('beam').hidden = false; note(str.scanningNext);
     try {
       const res = await request('tools/call', { name: 'scan_document', arguments: { scan_id: scan.scan_id } });
-      if (res && res.isError) throw new Error(res.content && res.content[0] && res.content[0].text || 'the scan failed');
+      if (res && res.isError) throw new Error(res.content && res.content[0] && res.content[0].text || str.scanFailed);
       render(res);
-      note('Page ' + scan.page_count + ' added.', 'ok');
+      note(str.pageAdded(scan.page_count), 'ok');
     } catch (err) {
       note(err.message, 'bad');
     } finally {
@@ -141,7 +167,7 @@
     try {
       await request('ui/message', { role: 'user', content: [{ type: 'text',
         text: 'Please file scan ' + scan.scan_id + ' in Paperless: read the pages, propose a title, tags, correspondent and date, and file it when I agree.' }] });
-      note('Asked the assistant to file it.');
+      note(str.askedAssistant);
     } catch (err) {
       note(err.message, 'bad');
     }
