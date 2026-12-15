@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/giovannirco/platen/internal/imageadjust"
 )
 
 // ErrNotFound is returned when a scan, page or job doesn't exist.
@@ -152,19 +154,21 @@ func (s *Store) Jobs(limit int) []PrintJob {
 
 // Scan is a scanning session: one or more pages and, once finished, a document.
 type Scan struct {
-	ID        string     `json:"id"`
-	Scanner   string     `json:"scanner"`
-	Title     string     `json:"title,omitempty"`
-	Source    string     `json:"source"` // flatbed or feeder
-	Color     string     `json:"color"`  // color or gray
-	DPI       int        `json:"dpi"`
-	Paper     string     `json:"paper"`
-	Pages     []ScanPage `json:"pages"`
-	Document  *ScanDoc   `json:"document,omitempty"`
-	Paperless *Filed     `json:"paperless,omitempty"`
-	Via       string     `json:"via,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID      string `json:"id"`
+	Scanner string `json:"scanner"`
+	Title   string `json:"title,omitempty"`
+	Source  string `json:"source"` // flatbed or feeder
+	Color   string `json:"color"`  // color or gray
+	DPI     int    `json:"dpi"`
+	Paper   string `json:"paper"`
+	// Adjust is applied to every page scanned into this scan.
+	Adjust    *imageadjust.Settings `json:"adjust,omitempty"`
+	Pages     []ScanPage            `json:"pages"`
+	Document  *ScanDoc              `json:"document,omitempty"`
+	Paperless *Filed                `json:"paperless,omitempty"`
+	Via       string                `json:"via,omitempty"`
+	CreatedAt time.Time             `json:"created_at"`
+	UpdatedAt time.Time             `json:"updated_at"`
 }
 
 // ScanPage is one scanned page.
@@ -175,6 +179,9 @@ type ScanPage struct {
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
 	Bytes  int64  `json:"bytes"`
+	// Adjust is set when the page differs from what the scanner delivered,
+	// which is kept next to it.
+	Adjust *imageadjust.Settings `json:"adjust,omitempty"`
 }
 
 // ScanDoc is the finished document of a scan.
@@ -303,10 +310,30 @@ func (s *Store) RemovePage(sc *Scan, pageID string) error {
 		if p.ID == pageID {
 			_ = os.Remove(p.File)
 			_ = os.Remove(ThumbPath(p.File))
+			_ = os.Remove(OriginalPath(p.File))
 			sc.Pages = append(sc.Pages[:i], sc.Pages[i+1:]...)
 			sc.Document = nil
 			return s.SaveScan(sc)
 		}
+	}
+	return ErrNotFound
+}
+
+// ReplacePage stores a new image for a page, such as an adjusted rendering
+// of the scanned original. adj is nil when the page is as scanned.
+func (s *Store) ReplacePage(sc *Scan, pageID string, jpeg []byte, width, height int, adj *imageadjust.Settings) error {
+	for i := range sc.Pages {
+		p := &sc.Pages[i]
+		if p.ID != pageID {
+			continue
+		}
+		if err := writeFileAtomic(p.File, jpeg); err != nil {
+			return err
+		}
+		_ = os.Remove(ThumbPath(p.File))
+		p.Width, p.Height, p.Bytes, p.Adjust = width, height, int64(len(jpeg)), adj
+		sc.Document = nil
+		return s.SaveScan(sc)
 	}
 	return ErrNotFound
 }
@@ -370,6 +397,11 @@ func (s *Store) Prune(cutoff time.Time) int {
 		}
 	}
 	return n
+}
+
+// OriginalPath returns where the scanned image of an adjusted page is kept.
+func OriginalPath(pageFile string) string {
+	return strings.TrimSuffix(pageFile, ".jpg") + ".orig.jpg"
 }
 
 // ThumbPath returns the path of the cached thumbnail of a page file.

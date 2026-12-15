@@ -15,6 +15,7 @@ import (
 
 	"github.com/giovannirco/platen/internal/config"
 	"github.com/giovannirco/platen/internal/hub"
+	"github.com/giovannirco/platen/internal/imageadjust"
 	"github.com/giovannirco/platen/internal/pdfw"
 	"github.com/giovannirco/platen/internal/raster"
 	"github.com/giovannirco/platen/internal/testutil"
@@ -26,6 +27,7 @@ type fixture struct {
 	pdf       *testutil.Printer
 	scanner   *testutil.Scanner
 	paperless *testutil.Paperless
+	dataDir   string
 }
 
 func newFixture(t *testing.T, tweak func(*config.Config)) *fixture {
@@ -36,6 +38,7 @@ func newFixture(t *testing.T, tweak func(*config.Config)) *fixture {
 	}
 	cfg := config.Default()
 	cfg.Server.DataDir = t.TempDir()
+	f.dataDir = cfg.Server.DataDir
 	cfg.Printers = []config.Printer{
 		{ID: "inkjet", Name: "Inkjet", URI: f.raster.URI(), Default: true},
 		{ID: "laser", Name: "Laser", URI: f.pdf.URI()},
@@ -586,5 +589,117 @@ func TestQueueListsAndCancelsPrinterJobs(t *testing.T) {
 	}
 	if _, err := f.hub.QueueJobs(ctx, "nope", "", 10); !errors.Is(err, hub.ErrNotFound) {
 		t.Errorf("unknown printer: %v", err)
+	}
+}
+
+func origFiles(t *testing.T, dir string) int {
+	t.Helper()
+	n := 0
+	_ = filepath.WalkDir(dir, func(path string, _ os.DirEntry, _ error) error {
+		if strings.HasSuffix(path, ".orig.jpg") {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+func TestAdjustScanPageIsAppliedToTheOriginal(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg := sc.Pages[0]
+	scanned, err := f.hub.PageImage(sc.ID, pg.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc, err = f.hub.FinishScan(sc.ID, "pdf"); err != nil || sc.Document == nil {
+		t.Fatalf("finish: %v", err)
+	}
+
+	sc, err = f.hub.AdjustScanPage(sc.ID, pg.ID, imageadjust.Settings{Rotate: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := sc.Pages[0]
+	if got.Width != pg.Height || got.Height != pg.Width || got.Adjust == nil || got.Adjust.Rotate != 90 {
+		t.Errorf("after rotating: %+v", got)
+	}
+	if sc.Document != nil {
+		t.Error("the finished document was kept after a page changed")
+	}
+
+	sc, err = f.hub.AdjustScanPage(sc.ID, pg.ID, imageadjust.Settings{Rotate: 180, AutoLevels: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sc.Pages[0]; got.Width != pg.Width || got.Height != pg.Height {
+		t.Errorf("rotations add up instead of starting from the scan: %dx%d", got.Width, got.Height)
+	}
+	data, err := f.hub.PageImage(sc.ID, pg.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := jpeg.DecodeConfig(bytes.NewReader(data)); err != nil || cfg.Width != pg.Width {
+		t.Errorf("page image: %+v, %v", cfg, err)
+	}
+
+	sc, err = f.hub.AdjustScanPage(sc.ID, pg.ID, imageadjust.Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc.Pages[0].Adjust != nil {
+		t.Errorf("reset kept %+v", sc.Pages[0].Adjust)
+	}
+	if data, _ := f.hub.PageImage(sc.ID, pg.ID, 0); !bytes.Equal(data, scanned) {
+		t.Error("reset did not restore the scanned image")
+	}
+	if n := origFiles(t, f.dataDir); n != 0 {
+		t.Errorf("%d originals left after reset", n)
+	}
+}
+
+func TestAdjustScanPageErrors(t *testing.T) {
+	f := newFixture(t, nil)
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.hub.AdjustScanPage(sc.ID, sc.Pages[0].ID, imageadjust.Settings{Rotate: 45}); !errors.Is(err, hub.ErrInvalid) {
+		t.Errorf("rotate 45: %v", err)
+	}
+	if _, err := f.hub.AdjustScanPage(sc.ID, "pg_nope", imageadjust.Settings{Rotate: 90}); !errors.Is(err, hub.ErrNotFound) {
+		t.Errorf("unknown page: %v", err)
+	}
+}
+
+func TestScanRequestAdjustsEveryPage(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	adj := &imageadjust.Settings{Rotate: 90, Contrast: 20}
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Resolution: 75, Adjust: adj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc.Adjust == nil || *sc.Adjust != *adj {
+		t.Errorf("scan adjust: %+v", sc.Adjust)
+	}
+	for _, p := range sc.Pages {
+		if p.Adjust == nil || *p.Adjust != *adj || p.Width <= p.Height {
+			t.Errorf("page %+v", p)
+		}
+	}
+	if _, err := f.hub.RemoveScanPage(sc.ID, sc.Pages[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := origFiles(t, f.dataDir); n != 1 {
+		t.Errorf("%d originals after removing one of two pages", n)
+	}
+	if _, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75, Adjust: &imageadjust.Settings{Brightness: 300}}); !errors.Is(err, hub.ErrInvalid) {
+		t.Errorf("invalid adjust: %v", err)
 	}
 }
