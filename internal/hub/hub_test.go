@@ -732,3 +732,41 @@ func TestFeederScanThatTimesOutMidPageFails(t *testing.T) {
 		t.Errorf("a scan cut off by its deadline succeeded with %d page(s)", len(sc.Pages))
 	}
 }
+
+func TestPagePreviewFollowsAdjustmentsMadeMeanwhile(t *testing.T) {
+	f := newFixture(t, nil)
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg := sc.Pages[0].ID
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i <= 40; i++ {
+			if _, err := f.hub.AdjustScanPage(sc.ID, pg, imageadjust.Settings{Rotate: 90 * (i % 2)}); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+			_, _ = f.hub.PageImage(sc.ID, pg, 480)
+		}
+	}
+	data, err := f.hub.PageImage(sc.ID, pg, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if landscape := cfg.Width > cfg.Height; landscape {
+		t.Errorf("the preview is %dx%d but the page is back to portrait", cfg.Width, cfg.Height)
+	}
+}
