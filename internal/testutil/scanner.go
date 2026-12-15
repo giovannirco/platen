@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -43,18 +44,37 @@ type Scanner struct {
 
 	mu       sync.Mutex
 	next     int
-	jobs     map[string][]byte // job id -> page not fetched yet
-	Requests []string          // ScanSettings documents received
+	jobs     map[string]*fakeJob
+	Requests []string // ScanSettings documents received
 	// Busy makes the scanner refuse new jobs with 503.
 	Busy bool
 	// OnJob, when set, runs when a scan job is created, before its page can be
 	// fetched: a test can do something "while the scanner works".
 	OnJob func()
+	// Feeder makes the scanner a sheet-fed one without a flatbed, holding
+	// FeederPages pages for every job.
+	Feeder      bool
+	FeederPages int
+	// EmptyFeeder is how an empty feeder answers NextDocument: "" is 404,
+	// "empty" is 200 with no image, as AirSane does, and "truncated" is 200
+	// with a body shorter than its Content-Length.
+	EmptyFeeder string
 }
+
+type fakeJob struct {
+	page []byte
+	left int
+}
+
+// FeederCapabilities is Capabilities for a scanner with only a document feeder.
+var FeederCapabilities = strings.NewReplacer(
+	"<scan:Platen><scan:PlatenInputCaps>", "<scan:Adf><scan:AdfSimplexInputCaps>",
+	"</scan:PlatenInputCaps></scan:Platen>", "</scan:AdfSimplexInputCaps></scan:Adf>",
+).Replace(Capabilities)
 
 // NewScanner starts a fake scanner.
 func NewScanner(t *testing.T) *Scanner {
-	s := &Scanner{jobs: map[string][]byte{}}
+	s := &Scanner{jobs: map[string]*fakeJob{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
@@ -76,6 +96,10 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/eSCL/ScannerCapabilities":
 		w.Header().Set("Content-Type", "text/xml")
+		if s.Feeder {
+			io.WriteString(w, FeederCapabilities)
+			return
+		}
 		io.WriteString(w, Capabilities)
 
 	case r.Method == http.MethodGet && r.URL.Path == "/eSCL/ScannerStatus":
@@ -101,7 +125,11 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 		width, height := num(reWidth)*dpi/300, num(reHeight)*dpi/300
 		s.next++
 		id := fmt.Sprintf("job-%d", s.next)
-		s.jobs[id] = page(width, height, s.next, bytes.Contains(body, []byte("Grayscale8")))
+		left := 1
+		if s.Feeder {
+			left = s.FeederPages
+		}
+		s.jobs[id] = &fakeJob{page: page(width, height, s.next, bytes.Contains(body, []byte("Grayscale8"))), left: left}
 		if s.OnJob != nil {
 			s.mu.Unlock()
 			s.OnJob()
@@ -113,16 +141,26 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 
 	case reJob.MatchString(r.URL.Path):
 		m := reJob.FindStringSubmatch(r.URL.Path)
-		data, ok := s.jobs[m[1]]
+		job, ok := s.jobs[m[1]]
 		switch {
 		case r.Method == http.MethodDelete:
 			delete(s.jobs, m[1])
-		case m[2] == "" || !ok || data == nil:
+		case m[2] == "" || !ok:
+			http.NotFound(w, r)
+		case job.left == 0 && s.EmptyFeeder == "empty":
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.WriteHeader(http.StatusOK)
+		case job.left == 0 && s.EmptyFeeder == "truncated":
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Content-Length", "4096")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte{0xFF, 0xD8})
+		case job.left == 0:
 			http.NotFound(w, r)
 		default:
-			s.jobs[m[1]] = nil // a flatbed job has one page
+			job.left--
 			w.Header().Set("Content-Type", "image/jpeg")
-			_, _ = w.Write(data)
+			_, _ = w.Write(job.page)
 		}
 
 	default:

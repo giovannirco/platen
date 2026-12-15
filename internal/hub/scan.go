@@ -233,10 +233,16 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		data, err := io.ReadAll(io.LimitReader(body, 512<<20))
 		body.Close()
 		if err != nil {
+			if added > 0 {
+				break
+			}
 			return fmt.Errorf("read scanned page: %w", err)
 		}
 		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
+			if added > 0 {
+				break
+			}
 			return fmt.Errorf("the scanner did not deliver a JPEG image: %w", err)
 		}
 		// A scan takes seconds, and the person may rename the document or remove

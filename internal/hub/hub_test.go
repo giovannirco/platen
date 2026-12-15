@@ -526,3 +526,40 @@ func TestPageSelectionOnPrinterThatDropsPages(t *testing.T) {
 		t.Errorf("result %+v, page-ranges sent: %q", res, jobs[0].Attrs["page-ranges"])
 	}
 }
+
+func TestFeederScanStopsWhenAnEmptyFeederAnswersOK(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	f.scanner.EmptyFeeder = "empty"
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.Pages) != 2 {
+		t.Errorf("%d pages, want 2", len(sc.Pages))
+	}
+}
+
+func TestFeederScanOfAnEmptyFeederFails(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.EmptyFeeder = "empty"
+	if _, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Resolution: 75}); err == nil {
+		t.Error("a scan of an empty feeder succeeded")
+	}
+}
+
+func TestFeederScanStopsWhenAnEmptyFeederSendsATruncatedBody(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	f.scanner.EmptyFeeder = "truncated"
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.Pages) != 2 {
+		t.Errorf("%d pages, want 2", len(sc.Pages))
+	}
+}
