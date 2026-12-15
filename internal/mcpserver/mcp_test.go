@@ -160,7 +160,7 @@ func TestToolsAreDescribed(t *testing.T) {
 		tools[tool.Name] = tool
 		order = append(order, tool.Name)
 	}
-	want := []string{"cancel_print_job", "delete_scan", "file_scan_in_paperless", "list_devices", "list_print_jobs", "list_scans", "print_document", "printer_status", "scan_document", "search_paperless"}
+	want := []string{"adjust_scan_page", "cancel_print_job", "delete_scan", "file_scan_in_paperless", "list_devices", "list_print_jobs", "list_scans", "print_document", "printer_status", "scan_document", "search_paperless"}
 	if strings.Join(order, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools (in the order sent): %v", order)
 	}
@@ -412,5 +412,41 @@ func TestViewsPromptsAndResources(t *testing.T) {
 	p, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "scan_and_file", Arguments: map[string]string{"hint": "water bill"}})
 	if err != nil || !strings.Contains(p.Messages[0].Content.(*mcp.TextContent).Text, "water bill") {
 		t.Errorf("prompt: %v", err)
+	}
+}
+
+func TestAdjustScanPage(t *testing.T) {
+	cs := connect(t, newFixture(t), nil)
+	res, out := call(t, cs, "scan_document", map[string]any{"resolution": 75, "adjust": map[string]any{"rotate": 90}})
+	if res.IsError {
+		t.Fatalf("scan: %s", textOf(res))
+	}
+	page := out["pages"].([]any)[0].(map[string]any)
+	if page["width_px"].(float64) <= page["height_px"].(float64) {
+		t.Errorf("scan adjust not applied: %v", page)
+	}
+	id := out["scan_id"].(string)
+	res, out = call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "page": 1, "rotate": 0, "auto_levels": true})
+	if res.IsError {
+		t.Fatalf("adjust: %s", textOf(res))
+	}
+	page = out["pages"].([]any)[0].(map[string]any)
+	if page["width_px"].(float64) >= page["height_px"].(float64) {
+		t.Errorf("rotation was not undone: %v", page)
+	}
+	images := 0
+	for _, c := range res.Content {
+		if _, ok := c.(*mcp.ImageContent); ok {
+			images++
+		}
+	}
+	if images != 1 {
+		t.Errorf("%d pictures returned, want 1", images)
+	}
+	if res, _ := call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "page": 5, "rotate": 90}); !res.IsError {
+		t.Error("page 5 of a one-page scan was adjusted")
+	}
+	if res, _ := call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "rotate": 45}); !res.IsError {
+		t.Error("rotate 45 was accepted")
 	}
 }

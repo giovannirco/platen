@@ -10,19 +10,30 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/giovannirco/platen/internal/hub"
+	"github.com/giovannirco/platen/internal/imageadjust"
 	"github.com/giovannirco/platen/internal/store"
 )
 
 type scanIn struct {
-	ScanID          string `json:"scan_id,omitempty" jsonschema:"continue an existing scan: scan one more page into it (other settings are ignored)"`
-	Scanner         string `json:"scanner,omitempty" jsonschema:"scanner id; leave empty for the default scanner"`
-	Source          string `json:"source,omitempty" jsonschema:"flatbed or feeder; default: the flatbed when there is one"`
-	Duplex          bool   `json:"duplex,omitempty" jsonschema:"scan both sides (feeder only)"`
-	Color           string `json:"color,omitempty" jsonschema:"color (default) or gray"`
-	Resolution      int    `json:"resolution,omitempty" jsonschema:"dots per inch: 150 for speed, 300 for documents (default), 600 for photos and small print"`
-	Paper           string `json:"paper,omitempty" jsonschema:"area to scan: a4 (default), letter, legal, a5, 4x6, full, or a size in millimetres such as 100x150"`
-	Title           string `json:"title,omitempty" jsonschema:"a title for the document, if you already know one"`
-	AskForMorePages bool   `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
+	ScanID          string                `json:"scan_id,omitempty" jsonschema:"continue an existing scan: scan one more page into it (other settings are ignored)"`
+	Scanner         string                `json:"scanner,omitempty" jsonschema:"scanner id; leave empty for the default scanner"`
+	Source          string                `json:"source,omitempty" jsonschema:"flatbed or feeder; default: the flatbed when there is one"`
+	Duplex          bool                  `json:"duplex,omitempty" jsonschema:"scan both sides (feeder only)"`
+	Color           string                `json:"color,omitempty" jsonschema:"color (default) or gray"`
+	Resolution      int                   `json:"resolution,omitempty" jsonschema:"dots per inch: 150 for speed, 300 for documents (default), 600 for photos and small print"`
+	Paper           string                `json:"paper,omitempty" jsonschema:"area to scan: a4 (default), letter, legal, a5, 4x6, full, or a size in millimetres such as 100x150"`
+	Title           string                `json:"title,omitempty" jsonschema:"a title for the document, if you already know one"`
+	AskForMorePages bool                  `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
+	Adjust          *imageadjust.Settings `json:"adjust,omitempty" jsonschema:"rotate or correct every page as it is scanned; same fields as adjust_scan_page"`
+}
+
+type adjustIn struct {
+	ScanID     string `json:"scan_id" jsonschema:"id of the scan"`
+	Page       int    `json:"page,omitempty" jsonschema:"page number, starting at 1; leave it out to adjust every page"`
+	Rotate     int    `json:"rotate,omitempty" jsonschema:"turn the page clockwise by 90, 180 or 270 degrees"`
+	AutoLevels bool   `json:"auto_levels,omitempty" jsonschema:"stretch the tones to black and white, for faint or washed-out pages"`
+	Brightness int    `json:"brightness,omitempty" jsonschema:"-100 (darker) to 100 (lighter); 0 changes nothing"`
+	Contrast   int    `json:"contrast,omitempty" jsonschema:"-100 (flatter) to 100 (stronger); 0 changes nothing"`
 }
 
 type pageOut struct {
@@ -129,7 +140,7 @@ func (s *server) scanDocument(ctx context.Context, req *mcp.CallToolRequest, in 
 	} else {
 		sc, err = s.hub.StartScan(ctx, hub.ScanRequest{
 			Scanner: in.Scanner, Source: in.Source, Duplex: in.Duplex, Color: in.Color, Resolution: in.Resolution,
-			Paper: in.Paper, Title: in.Title, Via: "mcp",
+			Paper: in.Paper, Title: in.Title, Adjust: in.Adjust, Via: "mcp",
 		})
 		if err != nil {
 			return nil, nil, err
@@ -153,6 +164,38 @@ func (s *server) scanDocument(ctx context.Context, req *mcp.CallToolRequest, in 
 		}, nil, nil
 	}
 	return s.scanResult(sc, firstNew)
+}
+
+func (s *server) adjustScanPage(_ context.Context, _ *mcp.CallToolRequest, in adjustIn) (*mcp.CallToolResult, *scanOut, error) {
+	sc, err := s.hub.Scan(in.ScanID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.Page < 0 || in.Page > len(sc.Pages) {
+		return nil, nil, fmt.Errorf("scan %s has %d page(s); there is no page %d", sc.ID, len(sc.Pages), in.Page)
+	}
+	pages := sc.Pages
+	if in.Page > 0 {
+		pages = sc.Pages[in.Page-1 : in.Page]
+	}
+	ids := make([]string, len(pages))
+	for i, p := range pages {
+		ids[i] = p.ID
+	}
+	adj := imageadjust.Settings{Rotate: in.Rotate, AutoLevels: in.AutoLevels, Brightness: in.Brightness, Contrast: in.Contrast}
+	for _, id := range ids {
+		if sc, err = s.hub.AdjustScanPage(sc.ID, id, adj); err != nil {
+			return nil, nil, err
+		}
+	}
+	msg := fmt.Sprintf("Adjusted %d page(s) of scan %s.", len(ids), sc.ID)
+	content := []mcp.Content{&mcp.TextContent{Text: msg}}
+	for _, id := range ids[:min(len(ids), 3)] {
+		if data, err := s.hub.PageImage(sc.ID, id, 1200); err == nil {
+			content = append(content, &mcp.ImageContent{Data: data, MIMEType: "image/jpeg"})
+		}
+	}
+	return &mcp.CallToolResult{Content: content}, s.scanOutput(sc, msg), nil
 }
 
 type scansIn struct {
@@ -216,6 +259,29 @@ func (s *server) addScanTools(srv *mcp.Server) {
 		InputSchema: scanSchema,
 		Meta:        uiMeta(uiScan),
 	}, s.scanDocument)
+
+	adjustSchema, err := jsonschema.For[adjustIn](nil)
+	if err != nil {
+		panic(err)
+	}
+	adjustSchema.Properties["rotate"].Enum = []any{0, 90, 180, 270}
+	adjustSchema.Properties["brightness"].Minimum, adjustSchema.Properties["brightness"].Maximum = ptr(-100.0), ptr(100.0)
+	adjustSchema.Properties["contrast"].Minimum, adjustSchema.Properties["contrast"].Maximum = ptr(-100.0), ptr(100.0)
+	settings := scanSchema.Properties["adjust"]
+	settings.Types, settings.Type = nil, "object"
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:  "adjust_scan_page",
+		Title: "Rotate or correct a scanned page",
+		Description: "Rotate a scanned page, or make a faint page readable with auto_levels, brightness and contrast. " +
+			"Settings always apply to the page as scanned, so call again with other values to change them, or with none to undo. " +
+			"Returns the adjusted page as a picture.",
+		Annotations: &mcp.ToolAnnotations{
+			Title: "Rotate or correct a scanned page", IdempotentHint: true,
+			DestructiveHint: ptr(false), OpenWorldHint: ptr(false),
+		},
+		InputSchema: adjustSchema,
+	}, s.adjustScanPage)
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_scans",
