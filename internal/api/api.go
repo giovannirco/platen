@@ -25,6 +25,7 @@ import (
 
 	"github.com/giovannirco/platen/internal/config"
 	"github.com/giovannirco/platen/internal/hub"
+	"github.com/giovannirco/platen/internal/imageadjust"
 	"github.com/giovannirco/platen/internal/web"
 )
 
@@ -86,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/scans/{id}/pages", s.scanNextPage)
 	api.HandleFunc("DELETE /api/v1/scans/{id}/pages/{page}", s.removePage)
 	api.HandleFunc("POST /api/v1/scans/{id}/pages/{page}/move", s.movePage)
+	api.HandleFunc("POST /api/v1/scans/{id}/pages/{page}/adjust", s.adjustPage)
 	api.HandleFunc("GET /api/v1/scans/{id}/pages/{page}/image", s.pageImage)
 	api.HandleFunc("POST /api/v1/scans/{id}/finish", s.finishScan)
 	api.HandleFunc("GET /api/v1/scans/{id}/document", s.scanDocument)
@@ -783,6 +785,19 @@ func (s *Server) movePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sc, err := s.hub.MoveScanPage(r.PathValue("id"), r.PathValue("page"), body.To)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sc)
+}
+
+func (s *Server) adjustPage(w http.ResponseWriter, r *http.Request) {
+	var body imageadjust.Settings
+	if !readJSON(w, r, &body) {
+		return
+	}
+	sc, err := s.hub.AdjustScanPage(r.PathValue("id"), r.PathValue("page"), body)
 	if err != nil {
 		s.fail(w, r, err)
 		return

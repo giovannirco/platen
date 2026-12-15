@@ -609,3 +609,31 @@ func TestReadyzAndMetrics(t *testing.T) {
 		t.Fatalf("metrics did not mark the printer down: %s", body)
 	}
 }
+
+func TestAdjustScanPage(t *testing.T) {
+	f := newFixture(t, false)
+	status, sc := f.do(t, "POST", "/api/v1/scans", map[string]any{"resolution": 75, "adjust": map[string]any{"auto_levels": true}})
+	if status != 201 {
+		t.Fatalf("start scan: %d %v", status, sc)
+	}
+	id := sc["id"].(string)
+	page := sc["pages"].([]any)[0].(map[string]any)
+	if adj, _ := page["adjust"].(map[string]any); adj["auto_levels"] != true {
+		t.Errorf("scan adjust not applied: %v", page)
+	}
+	w, h := page["width"], page["height"]
+	status, sc = f.do(t, "POST", "/api/v1/scans/"+id+"/pages/"+page["id"].(string)+"/adjust", map[string]any{"rotate": 90})
+	if status != 200 {
+		t.Fatalf("adjust: %d %v", status, sc)
+	}
+	got := sc["pages"].([]any)[0].(map[string]any)
+	if got["width"] != h || got["height"] != w {
+		t.Fatalf("adjust: %d %v", status, got)
+	}
+	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/pages/"+page["id"].(string)+"/adjust", map[string]any{"brightness": 500}); status != 400 {
+		t.Errorf("invalid brightness: %d", status)
+	}
+	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/pages/pg_nope/adjust", map[string]any{"rotate": 90}); status != 404 {
+		t.Errorf("unknown page: %d", status)
+	}
+}
