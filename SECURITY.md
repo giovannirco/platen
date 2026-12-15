@@ -8,13 +8,11 @@ Please report vulnerabilities privately. Use [GitHub private vulnerability repor
 
 Do not open a public GitHub issue for a security report, and do not include tokens, scanned documents or live network addresses in the report.
 
-A repository admin still has to enable private vulnerability reporting (Settings → Advanced Security → Private vulnerability reporting). The token used to prepare the v0.1.2 changes could not change that setting (`administration` permission is required). Until it is enabled, contact the maintainer directly and avoid a public issue.
-
-The same limitation applies to Dependabot security updates. Dependabot version updates are configured in [`.github/dependabot.yml`](.github/dependabot.yml) for Go modules, GitHub Actions and Docker. An admin should also enable Dependabot alerts and Dependabot security updates on the repository.
+Dependabot alerts and security updates are on, and Dependabot version updates are configured in [`.github/dependabot.yml`](.github/dependabot.yml) for Go modules, GitHub Actions and Docker.
 
 ## Supported versions
 
-Security fixes go into the next release on `master`. The planned tag for the changes that introduced this policy is `v0.1.2`. Older 0.1.x tags are early builds; upgrade rather than expecting backports.
+Security fixes go into the next release from `master`. Only the latest release is supported; upgrade rather than expecting backports.
 
 ## Defaults
 
@@ -39,7 +37,19 @@ The web session cookie is an HMAC of the token, not the token itself. A stolen c
 
 ## Paperless
 
-Use a Paperless-ngx user that can upload and search the documents this hub should see, not an admin account. Pass the token in `PLATEN_PAPERLESS_TOKEN` or `paperless.token_file`. Do not commit it.
+Use a Paperless-ngx user that is not an admin. Pass its token in `PLATEN_PAPERLESS_TOKEN` or `paperless.token_file`. Do not commit it.
+
+Give that user these permissions (Paperless: Users & Groups, or the user's groups):
+
+| Object | Permission | Why |
+|---|---|---|
+| Document | View, Add | search and print documents; upload scans |
+| Tag | View | health check, tag suggestions; also **Add** to let filing create missing tags |
+| Correspondent | View | suggestions; also **Add** to let filing create new ones |
+| Document type | View | suggestions; also **Add** to let filing create new ones |
+| PaperlessTask | View | follow the import of a filed scan |
+
+Without the view permission on tasks, the upload still succeeds, but Platen cannot confirm the import and says so. Paperless's own object permissions also apply: Platen only finds and prints the documents this user may view.
 
 ## Supply chain
 
@@ -47,7 +57,7 @@ Continuous integration runs `govulncheck` and fails on findings. Release images 
 
 Production installs should pin a version tag (and the checksum), not the moving `:latest` tag. `:latest` is updated only for release tags that do not contain a hyphen, so a prerelease does not move it. A GitHub release whose tag contains `-` is published with `--prerelease` and `--latest=false`, so the GitHub Latest marker does not move either.
 
-Verify a published image with the keyless certificate from the release workflow:
+Verify a published image with the keyless certificate from the release workflow. From 0.2.0 images are signed with cosign 3, which stores the signature as an OCI referrer in the Sigstore bundle format; verify them with cosign 3 or newer. Images up to 0.1.3 were signed with cosign 2.
 
 ```sh
 cosign verify \

@@ -51,18 +51,21 @@ Scanners are driven with **eSCL**, the protocol behind AirScan and Mopria Scan. 
 2. `POST /eSCL/ScanJobs` with the scan settings; the answer names the job.
 3. `GET <job>/NextDocument` returns a page; a feeder returns one page per request until it is empty.
 
-Two details from real hardware:
+Three details from real hardware:
 
 - Scanners answer with their mDNS name (`printer-ab12.local`) in the job address. A server often can't resolve that, so Platen keeps the path and uses the host it was configured with.
 - Platen sends no "scan intent". With one, some scanners crop the page to what they detect as the document and take several times longer.
+- An empty feeder does not always answer with an error. Some scanners end the job with 404 or 503; AirSane answers 200 with an empty or cut-off body. After at least one page, Platen treats any of those as the end of the feeder.
 
 Pages are stored as the JPEGs the scanner delivers. A PDF is built by wrapping those JPEGs (`internal/pdfw`), without recompressing them.
+
+A page can be rotated in 90° steps and its tone corrected (auto levels, brightness, contrast) by Platen itself, so this works on scanners that offer none of it (`internal/imageadjust`). The first adjustment keeps the scanned JPEG beside the page; every later one is rendered from that original, so settings never compound and clearing them restores the scan exactly. An adjusted page is re-encoded once.
 
 Printing a stored scan builds its PDF when needed. Adding, removing or reordering pages invalidates the old PDF, so the next copy uses the current pages.
 
 ## Paperless-ngx
 
-Platen uses the REST API: upload (`/api/documents/post_document/`), follow the import task, read and create tags, correspondents and document types, search, and download a document to print it. Paperless does its own OCR, so Platen sends plain image PDFs.
+Platen uses the REST API: upload (`/api/documents/post_document/`), follow the import task (`/api/tasks/`), read and create tags, correspondents and document types, search, and download a document to print it. Paperless does its own OCR, so Platen sends plain image PDFs. The permissions its user needs are listed in [SECURITY.md](../SECURITY.md#paperless).
 
 ## Layout of the code
 
@@ -73,6 +76,7 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/render` | PDF pages, pictures and text to page images |
 | `internal/escl` | eSCL client |
 | `internal/pdfw` | PDF writer for JPEG pages |
+| `internal/imageadjust` | rotation, auto levels, brightness and contrast of scanned pages |
 | `internal/paperless` | Paperless-ngx client |
 | `internal/store` | scans and print history on disk |
 | `internal/hub` | the logic: plans print jobs, runs scan sessions, files documents |

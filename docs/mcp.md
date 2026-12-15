@@ -19,7 +19,7 @@ The protocol changed a lot in the 2026-07-28 revision, and Platen is written for
   - `scan_document` with `ask_for_more_pages`: "Page 1 is scanned. To add a page, put it on the glass…".
 - **Signed request state.** The opaque state that accompanies an input request is signed with HMAC-SHA256 and expires after 30 minutes. A print confirmation binds the document bytes and the resolved print settings, including the printer, page order, copies, paper, sides, colour and quality. If the document or settings change, the retried call is rejected and the client must request a new confirmation. This also applies when a URL returns different content between calls. Set `server.state_secret` or `PLATEN_STATE_SECRET` to a stable value. If it is empty, Platen generates a new secret every process, and a confirmation that was in flight dies on restart.
 - **Structured results.** Every tool declares an output schema. Results carry text for the model, structured content for programs, pictures of scanned pages, and a resource link to the PDF instead of the PDF itself.
-- **Annotations.** Every tool sets the four hints: read-only, destructive, idempotent and open-world. Read-only tools are idempotent. `print_document` can fetch a URL, so its world is open. `scan_document` is additive. `cancel_print_job` and `delete_scan` are destructive and idempotent.
+- **Annotations.** Every tool sets the four hints: read-only, destructive, idempotent and open-world. Read-only tools are idempotent. `print_document` can fetch a URL, so its world is open. `scan_document` is additive. `adjust_scan_page` is idempotent and not destructive, because the scanned original is kept. `cancel_print_job` and `delete_scan` are destructive and idempotent.
 - **Cache hints.** The tool, prompt and resource lists carry a five-minute `ttlMs`, and tools are listed in a stable order, which helps clients and prompt caches.
 - **MCP Apps.** `printer_status` and `scan_document` reference interactive views (`ui://platen/printer-status.html`, `ui://platen/scan.html`). They are single HTML files with their script and style inline, so they run under the default content security policy without network access. A host that doesn't support MCP Apps ignores them and shows the text result.
 
@@ -36,15 +36,14 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 | `print_document` | prints | exactly one source: `url`, `paperless_document_id`, `scan_id`, `text`, `file_path`, `content_base64` |
 | `list_print_jobs` | no | Platen's own history |
 | `cancel_print_job` | cancels | |
-| `scan_document` | scans, stores the result | returns up to three page pictures and a link to the PDF; interactive view |
+| `scan_document` | scans, stores the result | returns up to three page pictures and a link to the PDF; `adjust` rotates or corrects every page; interactive view |
+| `adjust_scan_page` | changes a page, reversibly | rotate (90, 180, 270), `auto_levels`, `brightness`, `contrast`; one `page` or all; settings apply to the page as scanned, none restores it |
 | `list_scans` | no | |
 | `file_scan_in_paperless` | uploads | waits for Paperless to import the document and returns its address |
 | `search_paperless` | no | |
 | `delete_scan` | deletes | a copy already filed in Paperless is not touched |
 
 To copy a scan, pass its `scan_id` to `print_document`. Platen prepares a PDF from the current pages, including pages added since the previous copy. Reading the PDF resource or calling a separate finish endpoint first is unnecessary. Use `dry_run: true` to check the page and sheet counts before printing.
-
-After an upgrade from 0.1.0, start a new confirmation request for any pending print approval; its previous signed state does not include the document fingerprint used in 0.1.1.
 
 ## Prompts
 
