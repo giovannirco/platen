@@ -239,7 +239,7 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 			break
 		}
 		if err != nil {
-			if added > 0 {
+			if added > 0 && ctx.Err() == nil {
 				break // a feeder that ran empty answers with an error on some scanners
 			}
 			return err
@@ -247,14 +247,14 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		data, err := io.ReadAll(io.LimitReader(body, 512<<20))
 		body.Close()
 		if err != nil {
-			if added > 0 {
+			if added > 0 && ctx.Err() == nil {
 				break
 			}
 			return fmt.Errorf("read scanned page: %w", err)
 		}
 		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
-			if added > 0 {
+			if added > 0 && ctx.Err() == nil {
 				break
 			}
 			return fmt.Errorf("the scanner did not deliver a JPEG image: %w", err)
