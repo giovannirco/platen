@@ -1,8 +1,11 @@
 package imageadjust
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/jpeg"
+	"runtime"
 	"testing"
 )
 
@@ -101,5 +104,57 @@ func TestValidate(t *testing.T) {
 		if err := ok.Validate(); err != nil {
 			t.Errorf("%+v: %v", ok, err)
 		}
+	}
+}
+
+func decodedJPEG(t *testing.T, w, h int) image.Image {
+	t.Helper()
+	src := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range src.Pix {
+		src.Pix[i] = 255
+	}
+	for y := 0; y < h/10; y++ {
+		for x := 0; x < w/10; x++ {
+			src.Set(x, y, color.RGBA{200, 0, 0, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := jpeg.Decode(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := img.(*image.YCbCr); !ok {
+		t.Fatalf("decoded a %T", img)
+	}
+	return img
+}
+
+func TestRotateADecodedColourPage(t *testing.T) {
+	out := Apply(decodedJPEG(t, 200, 100), Settings{Rotate: 90})
+	if b := out.Bounds(); b.Dx() != 100 || b.Dy() != 200 {
+		t.Fatalf("size %v", b)
+	}
+	r, g, _, _ := out.At(95, 5).RGBA()
+	if r>>8 < 150 || g>>8 > 60 {
+		t.Errorf("the red corner is not top right: %d,%d", r>>8, g>>8)
+	}
+	r, g, _, _ = out.At(5, 195).RGBA()
+	if r>>8 < 230 || g>>8 < 230 {
+		t.Errorf("bottom left is not white: %d,%d", r>>8, g>>8)
+	}
+}
+
+func TestAdjustingAColourPageMakesOneCopy(t *testing.T) {
+	img := decodedJPEG(t, 1000, 1000)
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	Apply(img, Settings{Rotate: 90, AutoLevels: true, Contrast: 10})
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 5<<20 {
+		t.Errorf("allocated %d MB for a 4 MB page", used>>20)
 	}
 }
