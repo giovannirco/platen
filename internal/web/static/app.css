@@ -288,6 +288,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 }
 @keyframes sweep { 0% { top: -18%; } 50% { top: 100%; } 100% { top: -18%; } }
 
+.adjust-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.adjust-bar .seg { width: auto; }
+.adjust-rotate button { font-size: 1.15rem; min-width: 40px; }
+.adjust-range { display: grid; gap: 2px; flex: 1 1 120px; font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.adjust-range input { width: 100%; accent-color: var(--accent); }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; }
 .thumb { position: relative; flex: 0 0 auto; width: 74px; border-radius: 9px; border: 2px solid var(--line); background: #fff; cursor: pointer; overflow: hidden; }
 .thumb[aria-current="true"] { border-color: var(--accent); }

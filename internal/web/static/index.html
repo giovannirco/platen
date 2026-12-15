@@ -159,6 +159,18 @@
             <img id="stage-img" alt="Scanned page" hidden>
             <div class="beam" id="beam" hidden></div>
           </div>
+          <div class="adjust-bar" id="adjust-bar" hidden>
+            <div class="seg adjust-rotate">
+              <button type="button" id="adj-left" title="Rotate left" aria-label="Rotate left">&#8634;</button>
+              <button type="button" id="adj-right" title="Rotate right" aria-label="Rotate right">&#8635;</button>
+            </div>
+            <div class="seg adjust-levels">
+              <button type="button" id="adj-levels" aria-pressed="false" title="Stretch a faint page to black and white">Enhance</button>
+            </div>
+            <label class="adjust-range"><span>Brightness</span><input type="range" id="adj-brightness" min="-100" max="100" step="5" value="0"></label>
+            <label class="adjust-range"><span>Contrast</span><input type="range" id="adj-contrast" min="-100" max="100" step="5" value="0"></label>
+            <button class="link-btn" type="button" id="adj-reset">Reset</button>
+          </div>
           <div class="strip" id="strip" aria-label="Pages"></div>
         </div>
 

@@ -269,7 +269,7 @@ function scanRow(s) {
   const filed = s.paperless;
   const meta = [plural(s.pages.length, 'page'), `${s.dpi} dpi`, s.via, ago(s.created_at)].filter(Boolean).join(' · ');
   return h('div', { class: 'row' },
-    h('div', { class: 'row-icon' }, first ? h('img', { src: `/api/v1/scans/${s.id}/pages/${first.id}/image?size=480`, alt: '', loading: 'lazy' }) : icon(ICONS.scan)),
+    h('div', { class: 'row-icon' }, first ? h('img', { src: pageSrc(s.id, first, 480), alt: '', loading: 'lazy' }) : icon(ICONS.scan)),
     h('div', { style: { 'min-width': '0' } }, h('div', { class: 'row-title' }, s.title || 'Untitled scan'), h('div', { class: 'row-meta' }, meta)),
     h('div', { class: 'row-end' },
       filed?.url ? h('a', { class: 'link-btn', href: filed.url, target: '_blank', rel: 'noopener' }, 'Paperless')
@@ -474,16 +474,42 @@ function initPrint() {
 const getScanColor = seg($('#scan-color'));
 const getScanDpi = seg($('#scan-dpi'));
 
+function pageSrc(scanId, p, size) {
+  const a = p.adjust || {};
+  const v = [a.rotate || 0, a.auto_levels ? 1 : 0, a.brightness || 0, a.contrast || 0].join('.');
+  return `/api/v1/scans/${scanId}/pages/${p.id}/image?size=${size}&v=${v}`;
+}
+
+function pageAdjust() {
+  const p = state.scan?.pages.find((x) => x.id === state.page);
+  return { rotate: 0, auto_levels: false, brightness: 0, contrast: 0, ...(p?.adjust || {}) };
+}
+
 function showPage(pageId) {
   state.page = pageId;
   const img = $('#stage-img');
   const sc = state.scan;
-  const has = sc && pageId;
-  img.hidden = !has;
-  $('#stage-empty').hidden = !!has;
-  const src = has ? `/api/v1/scans/${sc.id}/pages/${pageId}/image?size=1400` : '';
-  if (has && img.getAttribute('src') !== src) img.src = src;
+  const page = sc?.pages.find((p) => p.id === pageId);
+  img.hidden = !page;
+  $('#stage-empty').hidden = !!page;
+  $('#adjust-bar').hidden = !page;
+  const src = page ? pageSrc(sc.id, page, 1400) : '';
+  if (page && img.getAttribute('src') !== src) img.src = src;
   for (const t of $$('.thumb')) t.setAttribute('aria-current', String(t.dataset.page === pageId));
+  const a = pageAdjust();
+  $('#adj-levels').setAttribute('aria-pressed', String(a.auto_levels));
+  $('#adj-brightness').value = a.brightness;
+  $('#adj-contrast').value = a.contrast;
+}
+
+async function adjustPage(change) {
+  const sc = state.scan;
+  if (!sc || !state.page) return;
+  try {
+    state.scan = await api('POST', `/scans/${sc.id}/pages/${state.page}/adjust`, { ...pageAdjust(), ...change });
+    renderScan();
+    refreshScans().catch(() => {});
+  } catch (err) { toast(err.message, { bad: true }); }
 }
 
 // applyScanSettings shows the settings a scan was made with, so that a scan
@@ -506,7 +532,7 @@ function renderScan() {
   // The title is left alone while it is being typed.
   applyScanSettings(sc, { title: document.activeElement !== $('#scan-title') });
   strip.replaceChildren(...pages.map((p, i) => h('div', { class: 'thumb', 'data-page': p.id, 'aria-current': String(p.id === state.page), onclick: () => showPage(p.id) },
-    h('img', { src: `/api/v1/scans/${sc.id}/pages/${p.id}/image?size=480`, alt: `Page ${i + 1}` }),
+    h('img', { src: pageSrc(sc.id, p, 480), alt: `Page ${i + 1}` }),
     h('span', { class: 'thumb-n' }, String(i + 1)),
     h('div', { class: 'thumb-tools' },
       h('button', { type: 'button', title: 'Move earlier', disabled: i === 0, onclick: (ev) => { ev.stopPropagation(); movePage(p.id, i - 1); } }, '‹'),
@@ -657,6 +683,12 @@ function initScan() {
   $('#btn-newscan').addEventListener('click', resetScan);
   $('#scan-title').addEventListener('change', () => saveTitle().catch((err) => toast(err.message, { bad: true })));
   $('#btn-download').addEventListener('click', () => { saveTitle().catch(() => {}); });
+  $('#adj-left').addEventListener('click', () => adjustPage({ rotate: (pageAdjust().rotate + 270) % 360 }));
+  $('#adj-right').addEventListener('click', () => adjustPage({ rotate: (pageAdjust().rotate + 90) % 360 }));
+  $('#adj-levels').addEventListener('click', () => adjustPage({ auto_levels: !pageAdjust().auto_levels }));
+  $('#adj-brightness').addEventListener('change', (ev) => adjustPage({ brightness: Number(ev.target.value) }));
+  $('#adj-contrast').addEventListener('change', (ev) => adjustPage({ contrast: Number(ev.target.value) }));
+  $('#adj-reset').addEventListener('click', () => adjustPage({ rotate: 0, auto_levels: false, brightness: 0, contrast: 0 }));
 }
 
 // ---- data --------------------------------------------------------------------
