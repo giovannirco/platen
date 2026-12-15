@@ -533,11 +533,16 @@ func (h *Hub) PageImage(id, pageID string, maxSide int) ([]byte, error) {
 				return data, nil
 			}
 		}
-		raw, err := os.ReadFile(p.File)
+		f, err := os.Open(p.File)
 		if err != nil {
 			return nil, err
 		}
-		img, err := jpeg.Decode(bytes.NewReader(raw))
+		defer f.Close()
+		read, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		img, err := jpeg.Decode(f)
 		if err != nil {
 			return nil, err
 		}
@@ -546,11 +551,23 @@ func (h *Hub) PageImage(id, pageID string, maxSide int) ([]byte, error) {
 			return nil, err
 		}
 		if maxSide == cached {
-			_ = os.WriteFile(store.ThumbPath(p.File), buf.Bytes(), 0o640)
+			h.cacheThumb(p.File, read, buf.Bytes())
 		}
 		return buf.Bytes(), nil
 	}
 	return nil, fmt.Errorf("%w: page %q", ErrNotFound, pageID)
+}
+
+// cacheThumb stores a preview made from the page file that was read, unless
+// the page has been replaced since. Pages are replaced by renaming a new file
+// into place under scanMu, and the file read is still open, so comparing the
+// two files tells them apart even when an adjustment was undone meanwhile.
+func (h *Hub) cacheThumb(pageFile string, read os.FileInfo, thumb []byte) {
+	h.scanMu.Lock()
+	defer h.scanMu.Unlock()
+	if cur, err := os.Stat(pageFile); err == nil && os.SameFile(cur, read) {
+		_ = os.WriteFile(store.ThumbPath(pageFile), thumb, 0o640)
+	}
 }
 
 // PagePreview decodes a small version of a page, for callers that want pixels.
