@@ -8,11 +8,13 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/giovannirco/platen/internal/escl"
+	"github.com/giovannirco/platen/internal/imageadjust"
 	"github.com/giovannirco/platen/internal/paperless"
 	"github.com/giovannirco/platen/internal/pdfw"
 	"github.com/giovannirco/platen/internal/render"
@@ -36,7 +38,10 @@ type ScanRequest struct {
 	Paper string `json:"paper,omitempty"`
 	// Title names the scan.
 	Title string `json:"title,omitempty"`
-	Via   string `json:"-"`
+	// Adjust rotates or corrects every page scanned into this scan. The
+	// scanned original of each page is kept, so it can be adjusted again.
+	Adjust *imageadjust.Settings `json:"adjust,omitempty"`
+	Via    string                `json:"-"`
 }
 
 // paperSizes in millimetres.
@@ -137,6 +142,14 @@ func scanSettings(req *ScanRequest, caps *escl.Capabilities) (escl.Settings, err
 // StartScan opens a scan session and scans the first page (flatbed) or every
 // page in the feeder.
 func (h *Hub) StartScan(ctx context.Context, req ScanRequest) (*store.Scan, error) {
+	if req.Adjust != nil {
+		if err := req.Adjust.Validate(); err != nil {
+			return nil, invalid("%v", err)
+		}
+		if req.Adjust.IsZero() {
+			req.Adjust = nil
+		}
+	}
 	dev, err := h.scanner(req.Scanner)
 	if err != nil {
 		return nil, err
@@ -159,7 +172,7 @@ func (h *Hub) StartScan(ctx context.Context, req ScanRequest) (*store.Scan, erro
 	h.scanMu.Lock()
 	sc, err := h.store.CreateScan(store.Scan{
 		Scanner: dev.cfg.ID, Title: strings.TrimSpace(req.Title), Source: req.Source, Color: req.Color,
-		DPI: req.Resolution, Paper: req.Paper, Via: req.Via,
+		DPI: req.Resolution, Paper: req.Paper, Adjust: req.Adjust, Via: req.Via,
 	})
 	h.scanMu.Unlock()
 	if err != nil {
@@ -251,7 +264,11 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		h.scanMu.Lock()
 		cur, err := h.store.Scan(sc.ID)
 		if err == nil {
-			_, err = h.store.AddPage(cur, data, cfg.Width, cfg.Height)
+			var page *store.ScanPage
+			page, err = h.store.AddPage(cur, data, cfg.Width, cfg.Height)
+			if err == nil && cur.Adjust != nil {
+				err = h.adjustPageLocked(cur, page.ID, *cur.Adjust)
+			}
 		}
 		h.scanMu.Unlock()
 		if errors.Is(err, store.ErrNotFound) {
@@ -284,6 +301,75 @@ func (h *Hub) Scan(id string) (*store.Scan, error) {
 
 // Scans lists scan sessions, newest first.
 func (h *Hub) Scans(limit int) ([]*store.Scan, error) { return h.store.Scans(limit) }
+
+// AdjustScanPage rotates or corrects one page of a scan. The settings always
+// apply to the page as scanned, not to an earlier adjustment, and zero settings
+// restore it.
+func (h *Hub) AdjustScanPage(id, pageID string, adj imageadjust.Settings) (*store.Scan, error) {
+	if err := adj.Validate(); err != nil {
+		return nil, invalid("%v", err)
+	}
+	h.scanMu.Lock()
+	defer h.scanMu.Unlock()
+	sc, err := h.Scan(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.adjustPageLocked(sc, pageID, adj); err != nil {
+		return nil, err
+	}
+	h.events.publish("scan", sc.ID, sc)
+	return sc, nil
+}
+
+func (h *Hub) adjustPageLocked(sc *store.Scan, pageID string, adj imageadjust.Settings) error {
+	var page *store.ScanPage
+	for i := range sc.Pages {
+		if sc.Pages[i].ID == pageID {
+			page = &sc.Pages[i]
+		}
+	}
+	if page == nil {
+		return fmt.Errorf("%w: page %q", ErrNotFound, pageID)
+	}
+	origPath := store.OriginalPath(page.File)
+	original, err := os.ReadFile(origPath)
+	kept := err == nil
+	if errors.Is(err, fs.ErrNotExist) {
+		original, err = os.ReadFile(page.File)
+	}
+	if err != nil {
+		return err
+	}
+	if adj.IsZero() {
+		if !kept {
+			return nil
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(original))
+		if err != nil {
+			return err
+		}
+		if err := h.store.ReplacePage(sc, pageID, original, cfg.Width, cfg.Height, nil); err != nil {
+			return err
+		}
+		return os.Remove(origPath)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(original))
+	if err != nil {
+		return fmt.Errorf("decode page %q: %w", pageID, err)
+	}
+	out := imageadjust.Apply(img, adj)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 90}); err != nil {
+		return err
+	}
+	if !kept {
+		if err := os.WriteFile(origPath, original, 0o640); err != nil {
+			return err
+		}
+	}
+	return h.store.ReplacePage(sc, pageID, buf.Bytes(), out.Bounds().Dx(), out.Bounds().Dy(), &adj)
+}
 
 // RemoveScanPage deletes one page of a scan.
 func (h *Hub) RemoveScanPage(id, pageID string) (*store.Scan, error) {
