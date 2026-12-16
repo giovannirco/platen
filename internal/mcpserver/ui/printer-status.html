@@ -73,25 +73,31 @@
   const $ = (id) => document.getElementById(id);
   let printer = null;
 
-  const isEs = (navigator.language || '').toLowerCase().startsWith('es');
-  if (isEs) {
-    document.documentElement.lang = 'es';
-    document.title = 'Estado de la impresora';
-    $('empty').textContent = 'Esperando a la impresora…';
-    $('refresh').textContent = 'Actualizar';
-  }
-  const labels = isEs
-    ? { idle: 'Lista', processing: 'Imprimiendo', stopped: 'Detenida' }
-    : { idle: 'Ready', processing: 'Printing', stopped: 'Stopped' };
-  const str = isEs ? {
-    printer: 'Impresora', notReachable: 'No accesible', offline: 'Sin conexión',
-    paper: 'Papel', queue: 'Cola', twoSided: 'Doble cara',
-    updated: 'Actualizado ', refreshing: 'Actualizando…',
-  } : {
-    printer: 'Printer', notReachable: 'Not reachable', offline: 'Offline',
-    paper: 'Paper', queue: 'Queue', twoSided: 'Two-sided',
-    updated: 'Updated ', refreshing: 'Refreshing…',
+  const strings = {
+    en: {
+      title: 'Printer status', empty: 'Waiting for the printer…', refresh: 'Refresh',
+      labels: { idle: 'Ready', processing: 'Printing', stopped: 'Stopped' },
+      printer: 'Printer', notReachable: 'Not reachable', offline: 'Offline',
+      paper: 'Paper', queue: 'Queue', twoSided: 'Two-sided',
+      updated: 'Updated ', refreshing: 'Refreshing…',
+      requestFailed: 'request failed',
+    },
+    es: {
+      title: 'Estado de la impresora', empty: 'Esperando a la impresora…', refresh: 'Actualizar',
+      labels: { idle: 'Lista', processing: 'Imprimiendo', stopped: 'Detenida' },
+      printer: 'Impresora', notReachable: 'No accesible', offline: 'Sin conexión',
+      paper: 'Papel', queue: 'Cola', twoSided: 'Doble cara',
+      updated: 'Actualizado ', refreshing: 'Actualizando…',
+      requestFailed: 'falló la solicitud',
+    },
   };
+  const language = (navigator.language || '').toLowerCase().split('-')[0];
+  const locale = Object.hasOwn(strings, language) ? language : 'en';
+  const str = strings[locale];
+  document.documentElement.lang = locale;
+  document.title = str.title;
+  $('empty').textContent = str.empty;
+  $('refresh').textContent = str.refresh;
   const classes = { idle: 'ok', processing: 'busy', stopped: 'bad' };
   const fallback = (name) => /cyan/i.test(name) ? '#00a8e8' : /magenta/i.test(name) ? '#e6007e' : /yellow/i.test(name) ? '#f5c400' : '#1b1a17';
 
@@ -103,7 +109,7 @@
     $('model').textContent = p.online ? (p.make_and_model || str.printer) : (p.error || str.notReachable);
     const pill = $('pill');
     pill.className = 'pill ' + (p.online ? (classes[p.state] || '') : 'bad');
-    pill.textContent = p.online ? (labels[p.state] || p.state) : str.offline;
+    pill.textContent = p.online ? (str.labels[p.state] || p.state) : str.offline;
     const tanks = $('tanks');
     tanks.replaceChildren();
     for (const ink of p.ink || []) {
@@ -144,7 +150,7 @@
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
-      m.error ? p.reject(new Error(m.error.message || 'request failed')) : p.resolve(m.result);
+      m.error ? p.reject(new Error(m.error.message || str.requestFailed)) : p.resolve(m.result);
       return;
     }
     switch (m.method) {
