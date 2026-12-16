@@ -117,6 +117,7 @@ a { color: var(--accent-strong); }
   font: inherit; font-weight: 600; font-size: .9rem; cursor: pointer;
 }
 .icon-btn:hover { border-color: color-mix(in srgb, var(--ink) 25%, var(--line)); }
+.lang-select { padding: 0 10px; }
 .icon-btn svg, .tabbar svg, .drop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #btn-connect span { display: none; }
 
@@ -240,8 +241,8 @@ input[type="text"], input[type="url"], input[type="search"], input[type="passwor
 textarea { resize: vertical; font-family: var(--mono); font-size: .92rem; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 
-.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; width: 100%; }
-.seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 650; font-size: .92rem; min-height: 36px; padding: 0 8px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; width: 100%; max-width: 100%; }
+.seg button { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 650; font-size: .92rem; min-height: 36px; padding: 0 8px; border-radius: 9px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 1px var(--line); }
 .seg button:disabled { opacity: .4; cursor: not-allowed; }
 

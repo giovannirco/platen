@@ -73,6 +73,43 @@
   const $ = (id) => document.getElementById(id);
   let scan = null;
 
+  const strings = {
+    en: {
+      title: 'Scan', empty: 'Scanning…', preview: 'Last scanned page',
+      next: 'Scan next page', file: 'File in Paperless', save: 'Open PDF',
+      filePrompt: (id) => 'Please file scan ' + id + ' in Paperless: read the pages, propose a title, tags, correspondent and date, and file it when I agree.',
+      pageOne: ' page', pageMany: ' pages', untitled: 'Untitled scan',
+      gray: 'Gray', color: 'Colour', dpi: ' dpi',
+      filed: (id) => 'Filed in Paperless as document ' + id + '.',
+      refused: (m) => 'Paperless refused it: ' + m,
+      scanningNext: 'Scanning the next page…', scanFailed: 'the scan failed',
+      pageAdded: (n) => 'Page ' + n + ' added.', askedAssistant: 'Asked the assistant to file it.',
+      requestFailed: 'request failed',
+    },
+    es: {
+      title: 'Escanear', empty: 'Escaneando…', preview: 'Última página escaneada',
+      next: 'Escanear siguiente página', file: 'Archivar en Paperless', save: 'Abrir PDF',
+      filePrompt: (id) => 'Archiva el escaneo ' + id + ' en Paperless. Lee las páginas, propón un título, etiquetas, remitente y fecha, y archívalo cuando dé mi aprobación.',
+      pageOne: ' página', pageMany: ' páginas', untitled: 'Escaneo sin título',
+      gray: 'Gris', color: 'Color', dpi: ' ppp',
+      filed: (id) => `Archivado en Paperless como documento ${id}.`,
+      refused: (m) => `Paperless lo rechazó: ${m}`,
+      scanningNext: 'Escaneando la siguiente página…', scanFailed: 'el escaneo falló',
+      pageAdded: (n) => `Página ${n} añadida.`, askedAssistant: 'Se pidió al asistente que lo archive.',
+      requestFailed: 'falló la solicitud',
+    },
+  };
+  const language = (navigator.language || '').toLowerCase().split('-')[0];
+  const locale = Object.hasOwn(strings, language) ? language : 'en';
+  const str = strings[locale];
+  document.documentElement.lang = locale;
+  document.title = str.title;
+  $('empty').textContent = str.empty;
+  $('preview').alt = str.preview;
+  $('next').textContent = str.next;
+  $('file').textContent = str.file;
+  $('save').textContent = str.save;
+
   function note(text, kind) { const n = $('note'); n.textContent = text || ''; n.className = 'note' + (kind ? ' ' + kind : ''); }
 
   // A tool result carries the scan as structured content and the newest pages
@@ -85,13 +122,14 @@
     const pictures = (result.content || []).filter((c) => c.type === 'image' && c.data);
     const last = pictures[pictures.length - 1];
     if (last) $('preview').src = 'data:' + (last.mimeType || 'image/jpeg') + ';base64,' + last.data;
-    $('count').textContent = s.page_count + (s.page_count === 1 ? ' page' : ' pages');
-    $('title').textContent = s.title || 'Untitled scan';
-    $('meta').textContent = [s.color === 'gray' ? 'Gray' : 'Colour', s.dpi + ' dpi', s.scan_id].join(' · ');
+    $('count').textContent = s.page_count + (s.page_count === 1 ? str.pageOne : str.pageMany);
+    $('title').textContent = s.title || str.untitled;
+    $('meta').textContent = [s.color === 'gray' ? str.gray : str.color, s.dpi + str.dpi, s.scan_id].join(' · ');
     const filed = s.paperless;
     $('file').hidden = !!(filed && filed.status === 'success');
-    if (filed && filed.status === 'success') note('Filed in Paperless as document ' + filed.document_id + '.', 'ok');
-    else if (filed && filed.status === 'failure') note('Paperless refused it: ' + (filed.message || ''), 'bad');
+    if (filed && filed.status === 'success') note(str.filed(filed.document_id), 'ok');
+    else if (filed && filed.status === 'unknown') note(filed.message);
+    else if (filed && filed.status === 'failure') note(str.refused(filed.message || ''), 'bad');
   }
 
   function theme(ctx) {
@@ -108,7 +146,7 @@
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
-      m.error ? p.reject(new Error(m.error.message || 'request failed')) : p.resolve(m.result);
+      m.error ? p.reject(new Error(m.error.message || str.requestFailed)) : p.resolve(m.result);
       return;
     }
     switch (m.method) {
@@ -121,12 +159,12 @@
 
   $('next').addEventListener('click', async () => {
     if (!scan) return;
-    $('next').disabled = true; $('beam').hidden = false; note('Scanning the next page…');
+    $('next').disabled = true; $('beam').hidden = false; note(str.scanningNext);
     try {
       const res = await request('tools/call', { name: 'scan_document', arguments: { scan_id: scan.scan_id } });
-      if (res && res.isError) throw new Error(res.content && res.content[0] && res.content[0].text || 'the scan failed');
+      if (res && res.isError) throw new Error(res.content && res.content[0] && res.content[0].text || str.scanFailed);
       render(res);
-      note('Page ' + scan.page_count + ' added.', 'ok');
+      note(str.pageAdded(scan.page_count), 'ok');
     } catch (err) {
       note(err.message, 'bad');
     } finally {
@@ -140,8 +178,8 @@
     if (!scan) return;
     try {
       await request('ui/message', { role: 'user', content: [{ type: 'text',
-        text: 'Please file scan ' + scan.scan_id + ' in Paperless: read the pages, propose a title, tags, correspondent and date, and file it when I agree.' }] });
-      note('Asked the assistant to file it.');
+        text: str.filePrompt(scan.scan_id) }] });
+      note(str.askedAssistant);
     } catch (err) {
       note(err.message, 'bad');
     }

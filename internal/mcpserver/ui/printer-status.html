@@ -73,7 +73,31 @@
   const $ = (id) => document.getElementById(id);
   let printer = null;
 
-  const labels = { idle: 'Ready', processing: 'Printing', stopped: 'Stopped' };
+  const strings = {
+    en: {
+      title: 'Printer status', empty: 'Waiting for the printer…', refresh: 'Refresh',
+      labels: { idle: 'Ready', processing: 'Printing', stopped: 'Stopped' },
+      printer: 'Printer', notReachable: 'Not reachable', offline: 'Offline',
+      paper: 'Paper', queue: 'Queue', twoSided: 'Two-sided',
+      updated: 'Updated ', refreshing: 'Refreshing…',
+      requestFailed: 'request failed',
+    },
+    es: {
+      title: 'Estado de la impresora', empty: 'Esperando a la impresora…', refresh: 'Actualizar',
+      labels: { idle: 'Lista', processing: 'Imprimiendo', stopped: 'Detenida' },
+      printer: 'Impresora', notReachable: 'No accesible', offline: 'Sin conexión',
+      paper: 'Papel', queue: 'Cola', twoSided: 'Doble cara',
+      updated: 'Actualizado ', refreshing: 'Actualizando…',
+      requestFailed: 'falló la solicitud',
+    },
+  };
+  const language = (navigator.language || '').toLowerCase().split('-')[0];
+  const locale = Object.hasOwn(strings, language) ? language : 'en';
+  const str = strings[locale];
+  document.documentElement.lang = locale;
+  document.title = str.title;
+  $('empty').textContent = str.empty;
+  $('refresh').textContent = str.refresh;
   const classes = { idle: 'ok', processing: 'busy', stopped: 'bad' };
   const fallback = (name) => /cyan/i.test(name) ? '#00a8e8' : /magenta/i.test(name) ? '#e6007e' : /yellow/i.test(name) ? '#f5c400' : '#1b1a17';
 
@@ -82,10 +106,10 @@
     printer = p;
     $('empty').hidden = true; $('view').hidden = false;
     $('name').textContent = p.name;
-    $('model').textContent = p.online ? (p.make_and_model || 'Printer') : (p.error || 'Not reachable');
+    $('model').textContent = p.online ? (p.make_and_model || str.printer) : (p.error || str.notReachable);
     const pill = $('pill');
     pill.className = 'pill ' + (p.online ? (classes[p.state] || '') : 'bad');
-    pill.textContent = p.online ? (labels[p.state] || p.state) : 'Offline';
+    pill.textContent = p.online ? (str.labels[p.state] || p.state) : str.offline;
     const tanks = $('tanks');
     tanks.replaceChildren();
     for (const ink of p.ink || []) {
@@ -105,11 +129,11 @@
     const meta = $('meta');
     meta.replaceChildren();
     const add = (label, value) => { const s = document.createElement('span'); const b = document.createElement('b'); b.textContent = value; s.append(label + ' ', b); meta.append(s); };
-    if (p.paper_loaded && p.paper_loaded.length) add('Paper', p.paper_loaded[0]);
-    add('Queue', String(p.queued_jobs || 0));
-    if (p.can_duplex) add('', 'Two-sided');
+    if (p.paper_loaded && p.paper_loaded.length) add(str.paper, p.paper_loaded[0]);
+    add(str.queue, String(p.queued_jobs || 0));
+    if (p.can_duplex) add('', str.twoSided);
     if (p.state_reasons && p.state_reasons.length) add('', p.state_reasons.join(', ').replaceAll('-', ' '));
-    $('note').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('note').textContent = str.updated + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
   function theme(ctx) {
@@ -126,7 +150,7 @@
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
-      m.error ? p.reject(new Error(m.error.message || 'request failed')) : p.resolve(m.result);
+      m.error ? p.reject(new Error(m.error.message || str.requestFailed)) : p.resolve(m.result);
       return;
     }
     switch (m.method) {
@@ -138,7 +162,7 @@
   });
 
   $('refresh').addEventListener('click', async () => {
-    $('note').textContent = 'Refreshing…';
+    $('note').textContent = str.refreshing;
     try {
       const res = await request('tools/call', { name: 'printer_status', arguments: printer ? { printer: printer.id } : {} });
       render(res && res.structuredContent);
