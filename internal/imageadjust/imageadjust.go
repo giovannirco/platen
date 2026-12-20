@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 )
 
 // Settings describe how a page is adjusted. The zero value leaves it as scanned.
@@ -56,8 +57,8 @@ func (s Settings) Validate() error {
 
 // Apply returns the adjusted image. A gray image stays gray. With zero
 // settings the image is returned as it is. Cropping and trimming copy
-// nothing and the result is written in one pass, so adjusting a page costs
-// one more image of its size; straightening a colour page costs two more.
+// nothing, and the result, straightened or not, is written in one pass, so
+// adjusting a page costs one more image of its size.
 func Apply(img image.Image, s Settings) image.Image {
 	if s.IsZero() {
 		return img
@@ -68,16 +69,18 @@ func Apply(img image.Image, s Settings) image.Image {
 	if s.Trim {
 		img = subImage(img, trimBounds(img))
 	}
-	if s.Deskew {
-		img = deskew(img)
-	}
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
 	var hist [256]int
 	if s.AutoLevels {
 		histogram(img, &hist)
 	}
 	table := toneTable(s, hist)
+	if s.Deskew {
+		if deg := skewAngle(img); math.Abs(deg) >= deskewMinTurn {
+			return straighten(img, deg, s.Rotate, table)
+		}
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
 	out := rotatedRect(b, s.Rotate)
 	switch src := img.(type) {
 	case *image.Gray:
