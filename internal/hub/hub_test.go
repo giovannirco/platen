@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -938,5 +940,66 @@ func TestBackSidesAreCountedWithinEachFeederRun(t *testing.T) {
 		if backs[i] != (p.Adjust != nil && p.Adjust.Rotate == 180) {
 			t.Errorf("page %d: adjust %+v", i+1, p.Adjust)
 		}
+	}
+}
+
+func TestScannerStatusDescribesEachSource(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.DuplexFeeder = true
+	f.scanner.PlatenResolutions = []int{1200, 75, 150, 300, 600}
+	f.scanner.FeederResolutions = []int{150, 200, 300}
+	st, err := f.hub.Scanner(context.Background(), "flatbed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := st.SourcesDetail
+	if d.Flatbed == nil || d.Feeder == nil || d.FeederDuplex == nil {
+		t.Fatalf("sources_detail: %+v", d)
+	}
+	for name, got := range map[string]*hub.SourceDetail{"flatbed": d.Flatbed, "feeder": d.Feeder, "feeder_duplex": d.FeederDuplex} {
+		want := "[150 200 300]"
+		if name == "flatbed" {
+			want = "[75 150 300 600 1200]"
+		}
+		if fmt.Sprint(got.Resolutions) != want {
+			t.Errorf("%s resolutions %v, want %s", name, got.Resolutions, want)
+		}
+		if strings.Join(got.ColorModes, ",") != "gray,color" {
+			t.Errorf("%s colour modes %v", name, got.ColorModes)
+		}
+		if math.Abs(got.MaxWidthMM-215.9) > 0.01 || math.Abs(got.MaxHeightMM-297) > 0.1 {
+			t.Errorf("%s area %.2f x %.2f mm", name, got.MaxWidthMM, got.MaxHeightMM)
+		}
+	}
+	if fmt.Sprint(st.Resolutions) != "[75 150 300 600 1200]" {
+		t.Errorf("resolutions %v: still those of the flatbed", st.Resolutions)
+	}
+}
+
+func TestScannerStatusOfAFeederOnlyScannerHasNoFlatbed(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	st, err := f.hub.Scanner(context.Background(), "flatbed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := st.SourcesDetail; d.Flatbed != nil || d.Feeder == nil || d.FeederDuplex != nil || fmt.Sprint(d.Feeder.Resolutions) != "[75 150 300 600]" {
+		t.Errorf("sources_detail: %+v", d)
+	}
+}
+
+func TestEachSourceScansAtItsOwnResolutions(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 1
+	f.scanner.PlatenResolutions = []int{75, 300}
+	f.scanner.FeederResolutions = []int{100, 300}
+	ctx := context.Background()
+	if _, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Resolution: 100}); err != nil {
+		t.Fatalf("100 dpi from the feeder: %v", err)
+	}
+	_, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "flatbed", Resolution: 100})
+	if !errors.Is(err, hub.ErrInvalid) || !strings.Contains(err.Error(), "[75 300]") {
+		t.Errorf("100 dpi from the flatbed: %v", err)
 	}
 }

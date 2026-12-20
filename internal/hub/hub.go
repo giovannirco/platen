@@ -370,7 +370,52 @@ type ScannerStatus struct {
 	// MaxWidthMM and MaxHeightMM give the size of the flatbed (or feeder) area.
 	MaxWidthMM  float64 `json:"max_width_mm,omitempty"`
 	MaxHeightMM float64 `json:"max_height_mm,omitempty"`
-	Summary     string  `json:"summary"`
+	// SourcesDetail tells what each source offers; resolutions often differ
+	// between the flatbed and the feeder.
+	SourcesDetail SourcesDetail `json:"sources_detail"`
+	Summary       string        `json:"summary"`
+}
+
+// SourcesDetail describes each source a scanner has. A source it lacks is nil.
+type SourcesDetail struct {
+	Flatbed *SourceDetail `json:"flatbed,omitempty"`
+	Feeder  *SourceDetail `json:"feeder,omitempty"`
+	// FeederDuplex is the feeder scanning both sides of each sheet.
+	FeederDuplex *SourceDetail `json:"feeder_duplex,omitempty"`
+}
+
+// SourceDetail is what one source of a scanner offers.
+type SourceDetail struct {
+	Resolutions []int    `json:"resolutions" jsonschema:"dots per inch this source scans at"`
+	ColorModes  []string `json:"color_modes" jsonschema:"color, gray"`
+	MaxWidthMM  float64  `json:"max_width_mm,omitempty"`
+	MaxHeightMM float64  `json:"max_height_mm,omitempty"`
+}
+
+func sourceDetail(in *escl.InputCaps) *SourceDetail {
+	if in == nil {
+		return nil
+	}
+	d := &SourceDetail{
+		Resolutions: append([]int{}, in.Resolutions...), ColorModes: colorModes(in.ColorModes),
+		MaxWidthMM: float64(in.MaxWidth) * 25.4 / 300, MaxHeightMM: float64(in.MaxHeight) * 25.4 / 300,
+	}
+	sort.Ints(d.Resolutions)
+	return d
+}
+
+// colorModes names the eSCL colour modes Platen scans in as color and gray.
+func colorModes(modes []string) []string {
+	out := []string{}
+	for _, m := range modes {
+		switch m {
+		case "RGB24":
+			out = append(out, "color")
+		case "Grayscale8":
+			out = append(out, "gray")
+		}
+	}
+	return out
 }
 
 func (h *Hub) scanner(id string) (*scannerDev, error) {
@@ -459,20 +504,13 @@ func (h *Hub) scannerStatus(ctx context.Context, s *scannerDev) ScannerStatus {
 			in = caps.Feeder
 		}
 	}
-	if in != nil {
-		st.Resolutions = append(st.Resolutions, in.Resolutions...)
-		sort.Ints(st.Resolutions)
-		for _, m := range in.ColorModes {
-			switch m {
-			case "RGB24":
-				st.ColorModes = append(st.ColorModes, "color")
-			case "Grayscale8":
-				st.ColorModes = append(st.ColorModes, "gray")
-			}
+	if d := sourceDetail(in); d != nil {
+		st.Resolutions, st.MaxWidthMM, st.MaxHeightMM = d.Resolutions, d.MaxWidthMM, d.MaxHeightMM
+		if len(d.ColorModes) > 0 {
+			st.ColorModes = d.ColorModes
 		}
-		st.MaxWidthMM = float64(in.MaxWidth) * 25.4 / 300
-		st.MaxHeightMM = float64(in.MaxHeight) * 25.4 / 300
 	}
+	st.SourcesDetail = SourcesDetail{Flatbed: sourceDetail(caps.Platen), Feeder: sourceDetail(caps.Feeder), FeederDuplex: sourceDetail(caps.FeederDuplex)}
 	// The capabilities are kept for minutes; the state shows whether the scanner
 	// answers right now.
 	status, err := s.state(ctx)
