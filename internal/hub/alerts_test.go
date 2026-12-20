@@ -252,3 +252,18 @@ func TestAlertsLogTheWebhookHostOnly(t *testing.T) {
 		t.Errorf("the log shows the webhook's secret: %s", out)
 	}
 }
+
+func TestAlertsNameTheKindOfSupply(t *testing.T) {
+	f, r := newAlertFixture(t)
+	f.pdf.SetSupplies(
+		testutil.Supply{Name: "Black", Type: "toner", Level: 9, Low: 10},
+		testutil.Supply{Name: "Drum Unit", Type: "opc", Level: 9, Low: 10},
+		testutil.Supply{Name: "Cyan Toner", Type: "toner-cartridge", Level: 9, Low: 10},
+	)
+	f.hub.CheckAlerts(context.Background())
+	expectAlerts(t, r,
+		map[string]any{"message": "Black toner on Laser is at 9%"},
+		map[string]any{"message": "Drum Unit on Laser is at 9%"},
+		map[string]any{"message": "Cyan Toner on Laser is at 9%"},
+	)
+}

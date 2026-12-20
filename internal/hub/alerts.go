@@ -42,6 +42,8 @@ type printerAlerts struct {
 	Offline bool            `json:"offline,omitempty"`
 }
 
+var webhookClient = &http.Client{Timeout: 10 * time.Second}
+
 var alertRetryDelays = []time.Duration{0, time.Second, 2 * time.Second}
 
 var reasonText = map[string]string{
@@ -204,11 +206,14 @@ func alertReason(r string) (string, bool) {
 }
 
 func supplyName(name, kind string) string {
-	word := "ink"
-	if strings.Contains(kind, "toner") {
+	word := ""
+	switch {
+	case strings.Contains(kind, "toner"):
 		word = "toner"
+	case strings.Contains(kind, "ink"):
+		word = "ink"
 	}
-	if strings.Contains(strings.ToLower(name), word) {
+	if word == "" || strings.Contains(strings.ToLower(name), word) {
 		return name
 	}
 	return name + " " + word
@@ -252,7 +257,7 @@ func (h *Hub) postAlert(ctx context.Context, body []byte) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Platen")
-	resp, err := h.webhook.Do(req)
+	resp, err := webhookClient.Do(req)
 	if err != nil {
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
