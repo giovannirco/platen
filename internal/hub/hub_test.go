@@ -856,3 +856,87 @@ func hugePNG(w, h int) []byte {
 	chunk("IEND", nil)
 	return b.Bytes()
 }
+
+func TestTwoSidedFeederScansTurnTheBackSidesWhenTheScannerAsks(t *testing.T) {
+	f := newFixture(t, func(c *config.Config) { c.Scanners[0].RotateBackSides = true })
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 2
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc, err = f.hub.ScanNextPage(ctx, sc.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range sc.Pages {
+		back := i%2 == 1
+		if back != (p.Adjust != nil && p.Adjust.Rotate == 180) {
+			t.Errorf("page %d: adjust %+v", i+1, p.Adjust)
+		}
+	}
+	one, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range one.Pages {
+		if p.Adjust != nil {
+			t.Errorf("one-sided page %d turned: %+v", i+1, p.Adjust)
+		}
+	}
+}
+
+func TestBackSidesTurnOnTopOfTheScanAdjustment(t *testing.T) {
+	f := newFixture(t, func(c *config.Config) { c.Scanners[0].RotateBackSides = true })
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 2
+	adj := &imageadjust.Settings{Rotate: 90, Contrast: 20}
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75, Adjust: adj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []imageadjust.Settings{*adj, {Rotate: 270, Contrast: 20}}
+	for i, p := range sc.Pages {
+		if p.Adjust == nil || *p.Adjust != want[i] {
+			t.Errorf("page %d: adjust %+v, want %+v", i+1, p.Adjust, want[i])
+		}
+	}
+	if *sc.Adjust != *adj {
+		t.Errorf("scan adjust changed to %+v", sc.Adjust)
+	}
+}
+
+func TestBackSidesStayAsScannedByDefault(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 2
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range sc.Pages {
+		if p.Adjust != nil {
+			t.Errorf("page %d turned: %+v", i+1, p.Adjust)
+		}
+	}
+}
+
+func TestBackSidesAreCountedWithinEachFeederRun(t *testing.T) {
+	f := newFixture(t, func(c *config.Config) { c.Scanners[0].RotateBackSides = true })
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 3
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc, err = f.hub.ScanNextPage(ctx, sc.ID); err != nil {
+		t.Fatal(err)
+	}
+	backs := map[int]bool{1: true, 4: true}
+	for i, p := range sc.Pages {
+		if backs[i] != (p.Adjust != nil && p.Adjust.Rotate == 180) {
+			t.Errorf("page %d: adjust %+v", i+1, p.Adjust)
+		}
+	}
+}

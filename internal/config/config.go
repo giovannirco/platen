@@ -146,6 +146,9 @@ type Scanner struct {
 	URL         string `yaml:"url" json:"url"`
 	Default     bool   `yaml:"default" json:"default"`
 	InsecureTLS bool   `yaml:"insecure_tls" json:"insecure_tls,omitempty"`
+	// RotateBackSides turns every back side of a two-sided feeder scan by
+	// 180°, for feeders that deliver them upside down.
+	RotateBackSides bool `yaml:"rotate_back_sides" json:"rotate_back_sides,omitempty"`
 }
 
 // Paperless is an optional Paperless-ngx instance to file documents into.

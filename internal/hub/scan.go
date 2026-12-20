@@ -267,8 +267,15 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		if err == nil {
 			var page *store.ScanPage
 			page, err = h.store.AddPage(cur, data, cfg.Width, cfg.Height)
-			if err == nil && cur.Adjust != nil {
-				err = h.adjustPageLocked(cur, page.ID, *cur.Adjust)
+			adj := imageadjust.Settings{}
+			if cur.Adjust != nil {
+				adj = *cur.Adjust
+			}
+			if settings.Duplex && dev.cfg.RotateBackSides && added%2 == 1 {
+				adj.Rotate = (adj.Rotate + 180) % 360
+			}
+			if err == nil && !adj.IsZero() {
+				err = h.adjustPageLocked(cur, page.ID, adj)
 			}
 		}
 		h.scanMu.Unlock()
