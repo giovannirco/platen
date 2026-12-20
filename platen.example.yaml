@@ -54,6 +54,9 @@ scanners:
   - id: flatbed
     name: "Living-room scanner"
     url: "http://192.0.2.20/eSCL"
+    # Turn the back sides of two-sided feeder scans by 180°, for feeders
+    # that deliver them upside down.
+    # rotate_back_sides: true
 
 # Optional: file scans in Paperless-ngx and print documents from it.
 paperless:

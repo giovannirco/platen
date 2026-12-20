@@ -55,6 +55,7 @@ Three details from real hardware:
 
 - Scanners answer with their mDNS name (`printer-ab12.local`) in the job address. A server often can't resolve that, so Platen keeps the path and uses the host it was configured with.
 - Platen sends no "scan intent". With one, some scanners crop the page to what they detect as the document and take several times longer.
+- A two-sided feeder delivers the front and back of each sheet in turn. Some turn the sheet over to scan the back, so the back sides arrive upside down; `rotate_back_sides: true` on the scanner turns every back side by 180°, as a page adjustment that can be reset.
 - An empty feeder does not always answer with an error. Some scanners end the job with 404 or 503; AirSane answers 200 with an empty or cut-off body. After at least one page, Platen treats any of those as the end of the feeder.
 
 Pages are stored as the JPEGs the scanner delivers. A PDF is built by wrapping those JPEGs (`internal/pdfw`), without recompressing them.
