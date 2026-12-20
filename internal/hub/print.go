@@ -56,6 +56,9 @@ type PrintRequest struct {
 	Pages string `json:"pages,omitempty"`
 	// Fill makes a picture cover the whole sheet, cropping what doesn't fit.
 	Fill bool `json:"fill,omitempty"`
+	// Layout "id-card" prints the two pages of a scan, the front and the back
+	// of a card, on one page at actual size. Empty prints the pages as they are.
+	Layout string `json:"layout,omitempty"`
 	// Confirm acknowledges that the job needs more sheets than the configured threshold.
 	Confirm bool `json:"confirm,omitempty"`
 	// DryRun does everything except printing: it reports pages and sheets.
@@ -246,7 +249,15 @@ func (h *Hub) Print(ctx context.Context, req PrintRequest) (*PrintResult, error)
 	if err != nil {
 		return nil, fmt.Errorf("printer %s is not reachable: %w", dev.cfg.ID, err)
 	}
-	doc, err := h.load(ctx, req.Source)
+	var doc *document
+	switch req.Layout {
+	case "":
+		doc, err = h.load(ctx, req.Source)
+	case "id-card":
+		doc, err = h.idCardDocument(attrs, req)
+	default:
+		err = invalid("layout %q: use id-card, or leave it out", req.Layout)
+	}
 	if err != nil {
 		return nil, err
 	}
