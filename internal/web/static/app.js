@@ -774,6 +774,7 @@ function renderScan() {
   $('#scan-after').hidden = pages.length === 0;
   $('#btn-download').href = sc ? documentHref(sc.id) : '#';
   $('#btn-file').hidden = !state.info?.paperless;
+  $('#btn-email').hidden = !state.info?.email;
   $('#btn-copy').hidden = state.printers.length === 0;
   renderCopyMode();
   for (const el of [...$$('#scan-color button'), ...$$('#scan-dpi button'), ...$$('#scan-source button'), ...$$('#scan-sides button'), $('#scan-skip-blank'), $('#scan-paper')]) el.disabled = pages.length > 0;
@@ -870,6 +871,23 @@ async function fileScan(button) {
   });
 }
 
+async function emailScan(button) {
+  const dlg = $('#dlg-email');
+  if (!$('#email-to').value) $('#email-to').value = state.info?.email_to || '';
+  $('#email-subject').value = $('#scan-title').value.trim();
+  dlg.returnValue = 'cancel';
+  dlg.showModal();
+  const ok = await new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return;
+  await busy(button, async () => {
+    await saveTitle();
+    const res = await api('POST', `/scans/${state.scan.id}/email`, {
+      to: $('#email-to').value.trim(), subject: $('#email-subject').value.trim(), message: $('#email-message').value,
+    });
+    toast(t('scan.emailedToast', { to: res.sent_to }));
+  });
+}
+
 async function copyScan(button) {
   await busy(button, async () => {
     const gray = state.scan.color === 'gray';
@@ -917,6 +935,7 @@ function initScan() {
   $('#btn-scan').addEventListener('click', (ev) => doScan(ev.currentTarget));
   $('#scan-scanner').addEventListener('change', renderScanners);
   $('#btn-file').addEventListener('click', (ev) => fileScan(ev.currentTarget).catch((err) => toast(err.message, { bad: true })));
+  $('#btn-email').addEventListener('click', (ev) => emailScan(ev.currentTarget).catch((err) => toast(err.message, { bad: true })));
   $('#btn-copy').addEventListener('click', (ev) => copyScan(ev.currentTarget));
   $('#btn-newscan').addEventListener('click', resetScan);
   $('#scan-skip-blank').addEventListener('click', (ev) => ev.currentTarget.setAttribute('aria-pressed', String(ev.currentTarget.getAttribute('aria-pressed') !== 'true')));
