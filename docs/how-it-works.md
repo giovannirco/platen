@@ -84,6 +84,8 @@ The first adjustment keeps the scanned JPEG beside the page; every later one is 
 
 Printing a stored scan builds its PDF when needed. Adding, removing or reordering pages invalidates the old PDF, so the next copy uses the current pages.
 
+An ID card copy (`layout: "id-card"`) takes a scan of exactly two pages, the front and the back. Each page is trimmed as above; if what remains is larger than 110 mm on a side, no card was found and the ID-1 area (85.6 × 54 mm) in the top-left corner of the scan is used instead. Both sides are drawn at the scan's resolution on one page of the job's paper size, centred, the front above the back with 10 mm between them, and sent as a one-page PDF of exactly that paper size, so the printer prints them at actual size. A page above 100 megapixels (A4 beyond 600 dpi) is refused.
+
 ## Paperless-ngx
 
 Platen uses the REST API: upload (`/api/documents/post_document/`), follow the import task (`/api/tasks/`), read and create tags, correspondents and document types, search, and download a document to print it. Paperless does its own OCR, so Platen sends plain image PDFs. The permissions its user needs are listed in [SECURITY.md](../SECURITY.md#paperless).

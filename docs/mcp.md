@@ -33,7 +33,7 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 |---|---|---|
 | `list_devices` | no | start here; each scanner's `sources_detail` gives the resolutions, colour modes and area of the glass, the feeder and the two-sided feeder |
 | `printer_status` | no | ink, paper, queue; interactive view |
-| `print_document` | prints | exactly one source: `url`, `paperless_document_id`, `scan_id`, `text`, `file_path`, `content_base64` |
+| `print_document` | prints | exactly one source: `url`, `paperless_document_id`, `scan_id`, `text`, `file_path`, `content_base64`; `layout: "id-card"` for a two-page scan of a card |
 | `print_test_page` | prints one sheet | never asks for confirmation; `printer_status` gives the printer's `admin_url` for head cleaning |
 | `list_print_jobs` | no | Platen's own history |
 | `cancel_print_job` | cancels | |
@@ -45,6 +45,9 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 | `delete_scan` | deletes | a copy already filed in Paperless is not touched |
 
 To copy a scan, pass its `scan_id` to `print_document`. Platen prepares a PDF from the current pages, including pages added since the previous copy. Reading the PDF resource or calling a separate finish endpoint first is unnecessary. Use `dry_run: true` to check the page and sheet counts before printing.
+
+- **Two-sided copy.** Scan with `source: "feeder"` and `duplex: true`, then print with `duplex: "long-edge"`: page 1 and 2 become the front and back of the first sheet, and so on. Check `printer_status` for two-sided support first. If the scan result reports `skipped_blank` or an odd `page_count`, fronts and backs no longer pair up (Platen does not record where blank pages were left out), so print it one-sided.
+- **ID card copy.** Ask the person to place the card in the top-left corner of the glass, scan the front with `scan_document`, ask them to turn the card over, and add the back with `scan_document` and the same `scan_id`. Then call `print_document` with the `scan_id` and `layout: "id-card"`: both sides print on one sheet at actual size, one above the other. The layout needs a scan of exactly 2 pages and no other source; otherwise the tool returns an error that says so.
 
 ## Prompts
 
