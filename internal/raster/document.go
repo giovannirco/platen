@@ -50,7 +50,7 @@ func Open(data []byte, maxPixels int) (*Document, error) {
 		if err != nil {
 			return nil, fmt.Errorf("raster: page %d: %w", n, err)
 		}
-		if p.width <= 0 || p.height <= 0 || p.width*p.height > maxPixels {
+		if p.width <= 0 || p.height <= 0 || p.width > maxPixels || p.height > maxPixels/p.width {
 			return nil, fmt.Errorf("raster: page %d is %d×%d pixels, too large: at most %d megapixels per page", n, p.width, p.height, maxPixels/1_000_000)
 		}
 		p.offset = len(data) - r.Len()

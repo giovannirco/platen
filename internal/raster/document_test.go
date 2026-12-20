@@ -161,3 +161,29 @@ func TestOpenRefusesBadRaster(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenRefusesDimensionsThatOverflow(t *testing.T) {
+	urf := encodeURF(urfPage{width: 1, height: 1, bpp: 1, colorSpace: 0, pix: []byte{0}})
+	binary.BigEndian.PutUint32(urf[12+12:], 0xFFFFFFFF)
+	binary.BigEndian.PutUint32(urf[12+16:], 0xFFFFFFFF)
+
+	var buf bytes.Buffer
+	w := NewWriter(&buf)
+	if err := w.WritePage(Page{Image: image.NewGray(image.Rect(0, 0, 1, 1)), DPI: 300, Gray: true}); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.Flush()
+	pwg := buf.Bytes()
+	binary.BigEndian.PutUint32(pwg[4+372:], 0xFFFFFFFF)
+	binary.BigEndian.PutUint32(pwg[4+376:], 0xFFFFFFFF)
+
+	wide := append([]byte(nil), pwg...)
+	binary.BigEndian.PutUint32(wide[4+372:], 1<<31)
+	binary.BigEndian.PutUint32(wide[4+376:], 1<<31)
+
+	for name, data := range map[string][]byte{"urf": urf, "pwg": pwg, "pwg 2^31": wide} {
+		if _, err := Open(data, 1<<20); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("%s: got %v, want the page refused as too large", name, err)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenPrinting/goipp"
 
@@ -592,5 +593,22 @@ func TestTXT(t *testing.T) {
 	st, _ = f.hub.Printer(context.Background(), "inkjet")
 	if txt := ippserver.TXT(f.hub.Config(), st); !slices.Contains(txt, "air=username,password") {
 		t.Errorf("with tokens only, clients must be told to ask for credentials: %v", txt)
+	}
+}
+
+func TestPrintJobRefusesARasterClaimingHugePages(t *testing.T) {
+	f := newFixture(t, nil)
+	doc := appleRaster(1, 1)
+	binary.BigEndian.PutUint32(doc[12+12:], 0xFFFFFFFF)
+	binary.BigEndian.PutUint32(doc[12+16:], 0xFFFFFFFF)
+	req := f.request(goipp.OpPrintJob, "laser")
+	req.Operation.Add(goipp.MakeAttr("document-format", goipp.TagMimeType, goipp.String("image/urf")))
+	start := time.Now()
+	m := f.send(t, "laser", req, doc)
+	if status(m) != goipp.StatusErrorBadRequest || !strings.Contains(statusMessage(m), "too large") {
+		t.Errorf("status %s: %s", status(m), statusMessage(m))
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("refusing took %s", d)
 	}
 }
