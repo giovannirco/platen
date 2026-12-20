@@ -556,3 +556,22 @@ func TestPrintTestPage(t *testing.T) {
 		t.Error("an unknown printer should be a tool error")
 	}
 }
+
+func TestRawPrinterKindAndLanguage(t *testing.T) {
+	receipt := testutil.NewRawPrinter(t)
+	cs := connect(t, newFixture(t, func(c *config.Config) {
+		c.Printers = append(c.Printers, config.Printer{ID: "receipt", Name: "Receipt", Raw: &config.RawPrinter{Address: receipt.Addr(), Language: "escpos", WidthMM: 72}})
+	}), nil)
+	_, out := call(t, cs, "list_devices", nil)
+	printers := out["printers"].([]any)
+	if ipp := printers[0].(map[string]any); ipp["kind"] != "ipp" || ipp["language"] != nil {
+		t.Errorf("ipp printer: %v", ipp)
+	}
+	res, out := call(t, cs, "printer_status", map[string]any{"printer": "receipt"})
+	if res.IsError || out["kind"] != "raw" || out["language"] != "escpos" || out["queued_jobs"] != nil || out["can_duplex"] != false {
+		t.Errorf("raw printer: %v", out)
+	}
+	if !strings.Contains(textOf(res), "raw ESC/POS printer") {
+		t.Errorf("text: %s", textOf(res))
+	}
+}
