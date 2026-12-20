@@ -265,6 +265,7 @@
             </select>
             <a class="btn" id="btn-download" href="#" download data-i18n="scan.save">Save</a>
             <button class="btn" id="btn-file" type="button" data-i18n="scan.sendPaperless">Send to Paperless</button>
+            <button class="btn" id="btn-email" type="button" data-i18n="scan.sendEmail">Send by email</button>
             <button class="btn" id="btn-copy" type="button" data-i18n="scan.printCopy">Print a copy</button>
             <button class="btn ghost" id="btn-newscan" type="button" data-i18n="scan.startOver">Start over</button>
           </div>
@@ -336,6 +337,19 @@
       <datalist id="list-types"></datalist>
       <div class="dialog-actions">
         <button class="btn ghost" value="cancel" data-i18n="dlg.file.cancel">Cancel</button>
+        <button class="btn primary" value="ok" data-i18n="dlg.file.send">Send</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-email" class="dialog">
+    <form method="dialog" id="email-form">
+      <h2 data-i18n="dlg.email.title">Send by email</h2>
+      <label class="field"><span data-i18n="dlg.email.to">To</span><input type="email" id="email-to" required maxlength="320" autocomplete="email"></label>
+      <label class="field"><span data-i18n="dlg.email.subject">Subject</span><input type="text" id="email-subject" maxlength="200" autocomplete="off"></label>
+      <label class="field"><span data-i18n="dlg.email.message">Message</span><textarea id="email-message" rows="3" maxlength="10000"></textarea></label>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate data-i18n="dlg.file.cancel">Cancel</button>
         <button class="btn primary" value="ok" data-i18n="dlg.file.send">Send</button>
       </div>
     </form>
