@@ -20,7 +20,7 @@ type scanIn struct {
 	Source          string                `json:"source,omitempty" jsonschema:"flatbed or feeder; default: the flatbed when there is one"`
 	Duplex          bool                  `json:"duplex,omitempty" jsonschema:"scan both sides (feeder only)"`
 	Color           string                `json:"color,omitempty" jsonschema:"color (default) or gray"`
-	Resolution      int                   `json:"resolution,omitempty" jsonschema:"dots per inch: 150 for speed, 300 for documents (default), 600 for photos and small print"`
+	Resolution      int                   `json:"resolution,omitempty" jsonschema:"dots per inch, one of the resolutions list_devices reports for the source in the scanner's sources_detail: 150 for speed, 300 for documents (default), 600 for photos and small print"`
 	Paper           string                `json:"paper,omitempty" jsonschema:"area to scan: a4 (default), letter, legal, a5, 4x6, full, or a size in millimetres such as 100x150"`
 	Title           string                `json:"title,omitempty" jsonschema:"a title for the document, if you already know one"`
 	AskForMorePages bool                  `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
