@@ -56,6 +56,12 @@ Without the view permission on tasks, the upload still succeeds, but Platen cann
 
 `alerts.webhook_url` is the one outbound connection Platen makes on its own. It usually carries a secret (an ntfy topic, a Home Assistant webhook id): Platen never shows it in the API or in error messages and logs only its host. Keep the configuration file private or pass the address in `PLATEN_ALERTS_WEBHOOK_URL`, use a long, unguessable topic or id, and prefer HTTPS when the webhook is outside your network. The webhook may point into your private network (Home Assistant usually lives there); it is not subject to `fetch.allow_private_networks`, which only governs documents fetched for printing.
 
+## Email
+
+With `email` configured, a token can send the PDF of any stored scan out of your network. `email.allowed_recipients` is what limits where: only an exact address on the list, or an address of exactly a listed `@domain` (`@example.com` does not match `example.com.attacker.net` or `sub.example.com`), is accepted, so a leaked token or a misled agent cannot mail documents to anyone else. Keep the list short, and prefer exact addresses to domains you do not control entirely. Without a list, email is off.
+
+The recipient must be one address. Line breaks in the recipient or the subject are refused, so no header can be added. Platen logs only the recipient's domain, never the password. The password is sent only over TLS, unless the mail server runs on the same machine; pass it in `PLATEN_SMTP_PASSWORD` or `email.password_file`, and prefer an app password over the account's own.
+
 ## Supply chain
 
 Continuous integration runs `govulncheck` and fails on findings. Release images are pushed with build provenance (`mode=max`) and an SBOM, and signed with keyless cosign. GitHub Actions are pinned to commit SHAs. The Go build image and the distroless base image are pinned by digest. Binary releases still include `checksums.txt`.

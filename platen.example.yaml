@@ -84,6 +84,20 @@ paperless:
   token: ""
   # token_file: "/run/secrets/paperless-token"
 
+# Send scans by email. Without allowed_recipients, email is off.
+# email:
+#   # Port 587 (and 25) use STARTTLS, port 465 TLS from the start. Platen does
+#   # not send the password over an unencrypted connection, unless the server
+#   # runs on the same machine.
+#   smtp: "smtp.example.com:587"
+#   username: "platen@example.com"
+#   # The password: a file, or the PLATEN_SMTP_PASSWORD environment variable.
+#   password_file: "/run/secrets/smtp"
+#   from: "Platen <platen@example.com>"
+#   # Exact addresses, or @domain for every address of exactly that domain.
+#   # Nobody else can be sent a scan, whoever asks.
+#   allowed_recipients: ["me@example.com", "@example.com"]
+
 limits:
   # Ask for confirmation when a job needs more sheets of paper than this.
   # 0 asks for every job, -1 never asks.

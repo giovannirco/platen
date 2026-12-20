@@ -37,6 +37,26 @@ Point `server.data_dir` at `/var/lib/platen` (created by `StateDirectory=`).
 
 Platen will not start on a non-loopback address unless `auth.tokens` or `auth.trusted_networks` is set; see [SECURITY.md](../SECURITY.md).
 
+## Email
+
+To send scans by email, give Platen an SMTP account and the list of people it may send to:
+
+```yaml
+email:
+  smtp: "smtp.example.com:587"
+  username: "platen@example.com"
+  password_file: /run/secrets/smtp
+  from: "Platen <platen@example.com>"
+  allowed_recipients: ["me@example.com", "@example.com"]
+```
+
+- **Port.** 587 and 25 start unencrypted and switch to TLS with STARTTLS; 465 uses TLS from the start. If the server offers no STARTTLS, Platen refuses to log in rather than send the password in clear, unless the server is on the same machine (`localhost:25`, a local relay).
+- **Password.** Put it in a file (`password_file`, for example a Docker or systemd secret) or in `PLATEN_SMTP_PASSWORD`. Use an app password where the provider has them.
+- **Gmail.** Turn on two-step verification, create an app password, and use `smtp.gmail.com:587` with the full Gmail address as `username` and `from`.
+- **Fastmail.** Create an app password with SMTP access under Settings, Privacy & Security, and use `smtp.fastmail.com:465` with your Fastmail address.
+- **Who receives.** `allowed_recipients` holds exact addresses or `@domain` for every address of exactly that domain. Nothing else is accepted, from the web page, the API or an agent. Without the list, email is off and the endpoint answers 404.
+- **Size.** The attachment is the scan's PDF. Above 20 MB Platen refuses with the size, rather than having a mail server bounce it later. Scan at a lower resolution or in gray to make it smaller.
+
 ## Monitoring
 
 | Endpoint | Meaning |
