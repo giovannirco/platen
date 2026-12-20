@@ -544,7 +544,7 @@ export function t(key, vars = {}) {
   const dict = TRANSLATIONS[currentLocale] || TRANSLATIONS.en;
   let str = dict[key] ?? TRANSLATIONS.en[key] ?? key;
   for (const [k, v] of Object.entries(vars)) {
-    str = str.replaceAll(`{${k}}`, String(v));
+    str = str.replaceAll(`{${k}}`, () => String(v));
   }
   return str;
 }
