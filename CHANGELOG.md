@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Security
+
+Found in an audit with the Trail of Bits skills.
+
+- A login request is limited to 4 KB. Anyone who could reach the port could send a login body of up to 256 MB, which Platen read whole before checking the token, so a few requests could exhaust its memory. Oversized JSON bodies now get 413 instead of 400.
+- Pictures are checked before they are decoded, and those above 150 megapixels (A4 at 1200 dpi fits) are refused. A small PNG claiming a huge size could otherwise exhaust memory, even in a dry run.
+- Without tokens, requests that came through a proxy are refused. A reverse proxy or tunnel on the same machine pointed at a loopback-only, token-less Platen used to open it to everyone behind the proxy.
+- Session cookies carry the time they were issued and expire on the server after 180 days, not only in the browser. Existing sessions end with this release: sign in again once.
+- `/readyz` and `/metrics`, which need no token, share one device and Paperless check for 5 seconds instead of querying Paperless on every request.
+- CI and release jobs no longer keep the GitHub token in the checkout (`persist-credentials: false`), and the Dockerfile frontend is pinned by digest.
+
 ### Added
 
 - The web interface speaks Spanish, picked from the browser's language or from the language switch in the top bar ([#26](https://github.com/giovannirco/platen/pull/26), thanks @crisvale). The MCP app views follow the client's language too.
@@ -10,6 +21,7 @@
 ### Fixed
 
 - Adding pages to a two-sided feeder scan scans both sides again; it used to continue one-sided. Scans record `duplex`.
+- Names and messages containing `$&` or similar are shown as they are in translated text instead of being mangled.
 
 ## [0.2.0](https://github.com/giovannirco/platen/releases/tag/v0.2.0) — 2026-12-15
 

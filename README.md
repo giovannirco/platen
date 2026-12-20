@@ -249,7 +249,9 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 - A non-loopback listen address requires `auth.tokens` or `auth.trusted_networks`. The open-by-default behaviour is refused unless you opt in.
 - One token is one trust domain: print, scan, the API and every MCP tool. There are no per-tool scopes.
 - `auth.trusted_networks` lets named networks in without a token. Name a reverse proxy in `server.trusted_proxies`, or every client behind it looks like the proxy. `X-Forwarded-Proto` is read only from those proxies.
-- The browser session cookie is an HMAC of the token, not the token.
+- The browser session cookie is an HMAC of the token, not the token, and Platen ends it after 180 days.
+- Without tokens, requests that came through a proxy (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`) are refused, so a proxy on the same machine can't open the loopback exception to everyone.
+- Pictures above 150 megapixels are refused before they are decoded, and a login body is limited to 4 KB.
 - A request that gets in without a token is only served under a host name Platen knows (protection against DNS rebinding), and cross-site browser requests are refused.
 - Printing by URL does not reach private, loopback or link-local addresses unless you allow it (`fetch.allow_private_networks`). The default is still to allow public URLs. Turning that off by default is a later change.
 - Printing files by path is off until you list directories in `fetch.allowed_dirs`; hidden files are never read.

@@ -20,6 +20,7 @@ Platen does not start an open service on a non-loopback address.
 
 - With no `auth.tokens` and no `auth.trusted_networks`, `platen serve` listens only on a loopback address (`127.0.0.1`, `::1`, `localhost`).
 - `:8080`, `0.0.0.0` and any other non-loopback address are refused in that configuration.
+- Without tokens, Platen refuses requests that carry `X-Forwarded-For`, `Forwarded` or `X-Real-IP`: a reverse proxy or tunnel on the same machine would otherwise hand every client behind it the loopback exception. To serve through a proxy, set a token or a trusted network.
 - The same refusal is lifted only by an explicit opt-in: `auth.open: true`, `--insecure-open`, or `PLATEN_ALLOW_OPEN=1`. Those three are the same gate. A warning is written at startup. Setting the variable to `0` or `false` does not enable it and does not turn a yaml opt-in off.
 - `deploy/compose.yaml` publishes `127.0.0.1:8080:8080` and refuses to start unless `PLATEN_AUTH_TOKENS` and `PLATEN_STATE_SECRET` are set. Inside the container the process listens on every interface so Docker can publish the port; that is why the token is mandatory even when the host port is loopback-only. To reach Platen from other machines, publish one explicit host address and keep the token.
 
@@ -31,7 +32,7 @@ One bearer token is one trust domain. It can print, scan, cancel, file documents
 
 `auth.trusted_networks` lets those clients in with no token. A trusted network that is the whole LAN is the same as sharing the printer with everyone on that LAN. Name a reverse proxy in `server.trusted_proxies` or every client behind it looks like the proxy.
 
-The web session cookie is an HMAC of the token, not the token itself. A stolen cookie can be replayed as a cookie until it expires; it is not a bearer token. `X-Forwarded-Proto` is honoured only from a trusted proxy, and only to mark the cookie `Secure`.
+The web session cookie carries the time it was issued and an HMAC of that time and the token, not the token itself. Platen accepts it for 180 days and checks that itself, so a stolen cookie stops working then even if the browser kept it; signing out only removes the browser's copy. It is not a bearer token. Rotate the token or `state_secret` to end every session at once. `X-Forwarded-Proto` is honoured only from a trusted proxy, and only to mark the cookie `Secure`.
 
 `/healthz`, `/readyz` and `/metrics` are unauthenticated so a local probe can run. They do not return tokens. `/readyz` and `/metrics` do show whether configured devices answered. Do not publish them on the public internet. `/healthz` only means the process is up.
 
