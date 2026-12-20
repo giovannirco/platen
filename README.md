@@ -295,6 +295,10 @@ The fakes in `internal/testutil` speak the real protocols over HTTP, so the test
 
 Platen stands on protocols and ideas from projects worth knowing: [CUPS](https://github.com/OpenPrinting/cups) and [PAPPL](https://github.com/michaelrsweet/pappl) (printing), [sane-airscan](https://github.com/alexpevzner/sane-airscan) and [scanservjs](https://github.com/sbs20/scanservjs) (scanning), [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), [go-pdfium](https://github.com/klippa-app/go-pdfium), [goipp](https://github.com/OpenPrinting/goipp) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk).
 
+## Roadmap
+
+Platen 1.0.0 is planned in [docs/roadmap-1.0.md](docs/roadmap-1.0.md) and tracked in [#36](https://github.com/giovannirco/platen/issues/36): IPP printer mode, USB devices, alerts, all scanner resolutions, crop and straighten, blank-page skipping, presets, scan to email, two-sided and ID card copies.
+
 ## License
 
 [MIT](LICENSE)
