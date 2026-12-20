@@ -66,8 +66,6 @@ func (f *fixture) uri(id string) string { return f.srv.URL + "/ipp/print/" + id 
 
 func (f *fixture) client(t *testing.T, id string) *ipp.Client {
 	t.Helper()
-	// Without the client's header timeout: under the race detector the first
-	// PDF can take minutes to open.
 	c, err := ipp.New(f.uri(id), ipp.Options{HTTPClient: &http.Client{}})
 	if err != nil {
 		t.Fatal(err)
@@ -155,6 +153,24 @@ func testPDF(t *testing.T, pages int) []byte {
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+// testRaster is a small PWG Raster document, which prints without starting
+// the PDF engine.
+func testRaster(t *testing.T, pages int) []byte {
+	t.Helper()
+	img := image.NewGray(image.Rect(0, 0, 85, 110))
+	var buf bytes.Buffer
+	w := raster.NewWriter(&buf)
+	for range pages {
+		if err := w.WritePage(raster.Page{Image: img, DPI: 10, Gray: true, MediaName: "na_letter_8.5x11in"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func TestGetPrinterAttributes(t *testing.T) {
@@ -301,12 +317,12 @@ func TestPrintJob(t *testing.T) {
 func TestPrintJobMediaCol(t *testing.T) {
 	f := newFixture(t, nil)
 	req := f.request(goipp.OpPrintJob, "laser")
-	req.Operation.Add(goipp.MakeAttr("document-format", goipp.TagMimeType, goipp.String("application/pdf")))
+	req.Operation.Add(goipp.MakeAttr("document-format", goipp.TagMimeType, goipp.String("image/pwg-raster")))
 	size := goipp.MakeAttrCollection("media-size",
 		goipp.MakeAttr("x-dimension", goipp.TagInteger, goipp.Integer(21590)),
 		goipp.MakeAttr("y-dimension", goipp.TagInteger, goipp.Integer(27940)))
 	req.Job.Add(goipp.MakeAttrCollection("media-col", size))
-	m := f.send(t, "laser", req, testPDF(t, 1))
+	m := f.send(t, "laser", req, testRaster(t, 1))
 	if status(m) != goipp.StatusOk {
 		t.Fatalf("status %s: %s", status(m), statusMessage(m))
 	}
@@ -319,7 +335,7 @@ func TestPrintJobMediaCol(t *testing.T) {
 		goipp.MakeAttr("x-dimension", goipp.TagInteger, goipp.Integer(29700)),
 		goipp.MakeAttr("y-dimension", goipp.TagInteger, goipp.Integer(42000)))
 	req.Job.Add(goipp.MakeAttrCollection("media-col", size))
-	m = f.send(t, "laser", req, testPDF(t, 1))
+	m = f.send(t, "laser", req, testRaster(t, 1))
 	if status(m) != goipp.StatusErrorAttributesOrValues {
 		t.Errorf("a paper size the printer lacks: got %s", status(m))
 	}
@@ -397,16 +413,16 @@ func TestCreateJobSendDocumentAndCancel(t *testing.T) {
 
 	send := f.request(goipp.OpSendDocument, "laser")
 	send.Operation.Add(goipp.MakeAttr("job-id", goipp.TagInteger, goipp.Integer(first)))
-	send.Operation.Add(goipp.MakeAttr("document-format", goipp.TagMimeType, goipp.String("application/pdf")))
+	send.Operation.Add(goipp.MakeAttr("document-format", goipp.TagMimeType, goipp.String("image/pwg-raster")))
 	send.Operation.Add(goipp.MakeAttr("last-document", goipp.TagBoolean, goipp.Boolean(true)))
-	if m := f.send(t, "laser", send, testPDF(t, 1)); status(m) != goipp.StatusOk {
+	if m := f.send(t, "laser", send, testRaster(t, 1)); status(m) != goipp.StatusOk {
 		t.Fatalf("Send-Document: %s %s", status(m), statusMessage(m))
 	}
 	printed := f.pdf.Jobs()
 	if len(printed) != 1 || printed[0].Attrs["copies"] != "3" || printed[0].Name != "Two steps" {
 		t.Fatalf("printer got %+v", printed)
 	}
-	if m := f.send(t, "laser", send, testPDF(t, 1)); status(m) != goipp.StatusErrorNotPossible {
+	if m := f.send(t, "laser", send, testRaster(t, 1)); status(m) != goipp.StatusErrorNotPossible {
 		t.Errorf("a second document: got %s", status(m))
 	}
 
@@ -453,15 +469,15 @@ func TestLimits(t *testing.T) {
 	})
 	c := f.client(t, "laser")
 	ctx := context.Background()
-	_, err := c.PrintJob(ctx, nil, ipp.JobRequest{Format: "application/pdf"}, bytes.NewReader(testPDF(t, 3)))
+	_, err := c.PrintJob(ctx, nil, ipp.JobRequest{Format: "image/pwg-raster"}, bytes.NewReader(testRaster(t, 3)))
 	if !isStatus(err, goipp.StatusErrorNotPossible) || !strings.Contains(err.Error(), "limits.confirm_above_sheets (2)") {
 		t.Errorf("a job above the confirmation limit: %v", err)
 	}
-	_, err = c.PrintJob(ctx, nil, ipp.JobRequest{Format: "application/pdf", Copies: 3}, bytes.NewReader(testPDF(t, 2)))
+	_, err = c.PrintJob(ctx, nil, ipp.JobRequest{Format: "image/pwg-raster", Copies: 3}, bytes.NewReader(testRaster(t, 2)))
 	if !isStatus(err, goipp.StatusErrorNotPossible) || !strings.Contains(err.Error(), "limits.max_sheets") {
 		t.Errorf("a job above max_sheets: %v", err)
 	}
-	_, err = c.PrintJob(ctx, nil, ipp.JobRequest{Format: "application/pdf"}, bytes.NewReader(append(testPDF(t, 1), make([]byte, 2<<20)...)))
+	_, err = c.PrintJob(ctx, nil, ipp.JobRequest{Format: "image/pwg-raster"}, bytes.NewReader(append(testRaster(t, 1), make([]byte, 2<<20)...)))
 	if !isStatus(err, goipp.StatusErrorRequestEntity) {
 		t.Errorf("a document above max_upload_mb: %v", err)
 	}
@@ -473,7 +489,7 @@ func TestLimits(t *testing.T) {
 		cfg.Limits.ConfirmAboveSheets = 2
 		cfg.IPPServer.ConfirmLargeJobs = false
 	})
-	if _, err := f.client(t, "laser").PrintJob(ctx, nil, ipp.JobRequest{Format: "application/pdf"}, bytes.NewReader(testPDF(t, 3))); err != nil {
+	if _, err := f.client(t, "laser").PrintJob(ctx, nil, ipp.JobRequest{Format: "image/pwg-raster"}, bytes.NewReader(testRaster(t, 3))); err != nil {
 		t.Errorf("with confirm_large_jobs off: %v", err)
 	}
 }
