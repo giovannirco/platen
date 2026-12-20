@@ -810,3 +810,56 @@ func TestScanSkipsBlankPages(t *testing.T) {
 		t.Errorf("the OpenAPI schemas lack skip_blank or skipped_blank: %v / %v", schemas["ScanRequest"], schemas["Scan"])
 	}
 }
+
+func TestTestPage(t *testing.T) {
+	f := newFixtureWith(t, func(cfg *config.Config) {
+		cfg.Auth.Tokens = []string{token}
+		cfg.Limits.ConfirmAboveSheets = 0
+	})
+	f.printer.MoreInfo = "http://printer.local/"
+	good := f.token
+	f.token = ""
+	if status, _ := f.do(t, "POST", "/api/v1/printers/inkjet/test-page", nil); status != 401 {
+		t.Errorf("no token: %d", status)
+	}
+	if len(f.printer.Jobs()) != 0 {
+		t.Fatal("a test page was printed without a token")
+	}
+	f.token = good
+	status, out := f.do(t, "POST", "/api/v1/printers/inkjet/test-page", nil, "X-Platen-Client", "web")
+	if status != 200 || out["sheets"] != 1.0 || out["pages"] != 1.0 {
+		t.Fatalf("test page: %d %v", status, out)
+	}
+	if len(f.printer.Jobs()) != 1 {
+		t.Fatalf("the printer got %d jobs", len(f.printer.Jobs()))
+	}
+	_, out = f.do(t, "GET", "/api/v1/jobs", nil)
+	if job := out["jobs"].([]any)[0].(map[string]any); job["source"] != "test-page" || job["via"] != "web" {
+		t.Errorf("history: %v", job)
+	}
+	if status, out := f.do(t, "POST", "/api/v1/printers/nope/test-page", nil); status != 404 || errorCode(out) != "not_found" {
+		t.Errorf("unknown printer: %d %v", status, out)
+	}
+	if _, out := f.do(t, "GET", "/api/v1/printers/inkjet", nil); out["admin_url"] != "http://printer.local/" {
+		t.Errorf("admin_url: %v", out["admin_url"])
+	}
+	resp, err := http.Get(f.srv.URL + "/api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var spec struct {
+		Paths      map[string]any `json:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec.Paths["/api/v1/printers/{id}/test-page"] == nil || spec.Components.Schemas["Printer"].Properties["admin_url"] == nil {
+		t.Error("the OpenAPI document does not describe the test page and admin_url")
+	}
+}

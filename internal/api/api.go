@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/printers", s.printers)
 	api.HandleFunc("GET /api/v1/printers/{id}", s.printer)
 	api.HandleFunc("POST /api/v1/printers/{id}/identify", s.identify)
+	api.HandleFunc("POST /api/v1/printers/{id}/test-page", s.testPage)
 	api.HandleFunc("GET /api/v1/printers/{id}/queue", s.queue)
 	api.HandleFunc("DELETE /api/v1/printers/{id}/queue/{job}", s.cancelQueueJob)
 	api.HandleFunc("POST /api/v1/print", s.print)
@@ -642,6 +643,15 @@ func (s *Server) identify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) testPage(w http.ResponseWriter, r *http.Request) {
+	res, err := s.hub.PrintTestPage(r.Context(), hub.TestPageRequest{Printer: r.PathValue("id"), Version: s.version, Via: via(r)})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
