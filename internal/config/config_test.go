@@ -256,3 +256,42 @@ func TestAlertsWebhookFromTheEnvironment(t *testing.T) {
 		t.Errorf("a bad webhook from the environment: %v", err)
 	}
 }
+
+func TestIPPServer(t *testing.T) {
+	cfg, err := Load(write(t, `
+auth:
+  trusted_networks: ["192.168.1.0/24"]
+ipp_server:
+  enabled: true
+  advertise: true
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IPPServer.Enabled || !cfg.IPPServer.Advertise || !cfg.IPPServer.ConfirmLargeJobs {
+		t.Errorf("ipp_server: %+v; large jobs should need confirmation by default", cfg.IPPServer)
+	}
+	cfg, err = Load(write(t, "auth:\n  tokens: [a-long-enough-test-token]\nipp_server:\n  enabled: true\n  confirm_large_jobs: false\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IPPServer.ConfirmLargeJobs {
+		t.Error("confirm_large_jobs: false was not read")
+	}
+	if Default().IPPServer.Enabled {
+		t.Error("the IPP server is off by default")
+	}
+}
+
+func TestIPPServerRefusesOpenAuth(t *testing.T) {
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"open":                  {"ipp_server:\n  enabled: true\n", "ipp_server.enabled needs auth.tokens or auth.trusted_networks"},
+		"open with opt-in":      {"auth:\n  open: true\nipp_server:\n  enabled: true\n", "ipp_server.enabled needs auth.tokens or auth.trusted_networks"},
+		"advertise without ipp": {"auth:\n  tokens: [a-long-enough-test-token]\nipp_server:\n  advertise: true\n", "ipp_server.advertise needs ipp_server.enabled"},
+	} {
+		_, err := Load(write(t, tc.yaml))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want an error mentioning %q", name, err, tc.want)
+		}
+	}
+}
