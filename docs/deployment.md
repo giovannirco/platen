@@ -65,18 +65,18 @@ alerts:
 |---|---|
 | `ink_low` | a supply falls below `ink_below`, or below the level the printer itself calls low |
 | `ink_ok` | that supply is above it again (refilled) |
-| `printer_error` | the printer reports a problem in `printer-state-reasons`, such as `media-jam`, `media-empty`, `cover-open` or `marker-supply-empty` (errors and warnings; reports are ignored) |
+| `printer_error` | the printer reports a problem in `printer-state-reasons`, such as `media-jam`, `media-empty`, `cover-open` or `marker-supply-empty`: errors, warnings and reasons without a severity suffix, which IPP counts as errors. Reports, `marker-supply-low`/`toner-low` (covered by `ink_low`) and CUPS's own `cups-*` reasons are left out |
 | `printer_error_cleared` | that problem is gone |
-| `printer_offline` | the printer did not answer two checks in a row |
+| `printer_offline` | the printer did not answer two checks in a row (a printer that sleeps so deeply it stops answering counts too) |
 | `printer_online` | it answers again |
 
-The body is always the same shape; `supply` and `percent` come with ink events, `reason` with error events:
+Fields that don't apply are left out: `supply` and `percent` come with ink events, `reason` with error events:
 
 ```json
 {"printer":"inkjet","printer_name":"Inkjet","event":"ink_low","supply":"Cyan","percent":12,"message":"Cyan ink on Inkjet is at 12%"}
 ```
 
-`message` is a sentence ready to show as a notification. Platen remembers what it reported in `alerts.json` in the data directory, so a restart doesn't send the same alert again. Each alert is tried three times with a 10-second timeout. When the webhook can't be reached, the alert is tried again at the next check, and the failure is logged with the webhook's host only: the address usually carries a secret (an ntfy topic, a Home Assistant webhook id), so keep the configuration file private. Only `platen serve` sends alerts.
+`message` is a sentence ready to show as a notification. A supply that is already low when alerts are first turned on is reported at the first check; waste containers and supplies with an unknown level are not. Platen remembers what it reported in `alerts.json` in the data directory, so a restart doesn't send the same alert again. Each alert is tried three times with a 10-second timeout. When the webhook can't be reached, the alert is kept and tried again at every check until it gets through, and the failure is logged with the webhook's host only: the address usually carries a secret (an ntfy topic, a Home Assistant webhook id), so keep the configuration file private. Only `platen serve` sends alerts.
 
 **ntfy.** Platen posts JSON, so tell ntfy which fields to show with its message templating: `tpl=yes` and the `m` (message) and `t` (title) query parameters, as in the example above. Quote the URL in YAML. With a self-hosted ntfy, use its address instead of `ntfy.sh`.
 
