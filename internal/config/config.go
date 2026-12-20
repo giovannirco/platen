@@ -31,6 +31,7 @@ type Config struct {
 	Fetch     Fetch     `yaml:"fetch" json:"fetch"`
 	Alerts    Alerts    `yaml:"alerts" json:"alerts"`
 	Email     Email     `yaml:"email" json:"email"`
+	IPPServer IPPServer `yaml:"ipp_server" json:"ipp_server"`
 }
 
 // Server holds the HTTP listener and storage settings.
@@ -379,14 +380,27 @@ type Alerts struct {
 // Enabled reports whether alerts are sent.
 func (a Alerts) Enabled() bool { return a.WebhookURL != "" }
 
+// IPPServer makes Platen a driverless network printer (IPP Everywhere,
+// AirPrint, Mopria), one for each configured printer.
+type IPPServer struct {
+	// Enabled serves IPP at /ipp/print/<printer-id> on the HTTP port.
+	Enabled bool `yaml:"enabled" json:"enabled"`
+	// Advertise announces the printers over mDNS (Bonjour) on UDP 5353.
+	Advertise bool `yaml:"advertise" json:"advertise"`
+	// ConfirmLargeJobs refuses jobs above limits.confirm_above_sheets, which a
+	// print dialog cannot confirm. false prints them without asking.
+	ConfirmLargeJobs bool `yaml:"confirm_large_jobs" json:"confirm_large_jobs"`
+}
+
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
 // Default returns a configuration with every default applied and no devices.
 func Default() *Config {
 	return &Config{
-		Server: Server{Listen: "127.0.0.1:8080", DataDir: "./data"},
-		Limits: Limits{ConfirmAboveSheets: 5, MaxSheets: 100, MaxCopies: 10, MaxUploadMB: 100, ScanRetentionDays: 30},
-		Fetch:  Fetch{AllowURLs: true},
+		Server:    Server{Listen: "127.0.0.1:8080", DataDir: "./data"},
+		Limits:    Limits{ConfirmAboveSheets: 5, MaxSheets: 100, MaxCopies: 10, MaxUploadMB: 100, ScanRetentionDays: 30},
+		Fetch:     Fetch{AllowURLs: true},
+		IPPServer: IPPServer{ConfirmLargeJobs: true},
 	}
 }
 
@@ -617,6 +631,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Server.ProxyPrefixes, err = parsePrefixes("server.trusted_proxies", c.Server.TrustedProxies); err != nil {
 		errs = append(errs, err)
+	}
+	if c.IPPServer.Enabled && c.Auth.Open() {
+		errs = append(errs, errors.New("ipp_server.enabled needs auth.tokens or auth.trusted_networks: a printer anyone can reach would print for anyone, and auth.open does not change that"))
+	}
+	if c.IPPServer.Advertise && !c.IPPServer.Enabled {
+		errs = append(errs, errors.New("ipp_server.advertise needs ipp_server.enabled"))
 	}
 	return errors.Join(errs...)
 }
