@@ -24,16 +24,19 @@ type scanIn struct {
 	Paper           string                `json:"paper,omitempty" jsonschema:"area to scan: a4 (default), letter, legal, a5, 4x6, full, or a size in millimetres such as 100x150"`
 	Title           string                `json:"title,omitempty" jsonschema:"a title for the document, if you already know one"`
 	AskForMorePages bool                  `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
-	Adjust          *imageadjust.Settings `json:"adjust,omitempty" jsonschema:"rotate or correct every page as it is scanned; same fields as adjust_scan_page"`
+	Adjust          *imageadjust.Settings `json:"adjust,omitempty" jsonschema:"crop, trim, straighten, rotate or correct every page as it is scanned; same fields as adjust_scan_page"`
 }
 
 type adjustIn struct {
-	ScanID     string `json:"scan_id" jsonschema:"id of the scan"`
-	Page       int    `json:"page,omitempty" jsonschema:"page number, starting at 1; leave it out to adjust every page"`
-	Rotate     int    `json:"rotate,omitempty" jsonschema:"turn the page clockwise by 90, 180 or 270 degrees"`
-	AutoLevels bool   `json:"auto_levels,omitempty" jsonschema:"stretch the tones to black and white, for faint or washed-out pages"`
-	Brightness int    `json:"brightness,omitempty" jsonschema:"-100 (darker) to 100 (lighter); 0 changes nothing"`
-	Contrast   int    `json:"contrast,omitempty" jsonschema:"-100 (flatter) to 100 (stronger); 0 changes nothing"`
+	ScanID     string           `json:"scan_id" jsonschema:"id of the scan"`
+	Page       int              `json:"page,omitempty" jsonschema:"page number, starting at 1; leave it out to adjust every page"`
+	Crop       imageadjust.Rect `json:"crop,omitzero" jsonschema:"keep this part of the page as scanned, in fractions of its width and height (x and y of the top-left corner, w and h more than 0.02), before any rotation"`
+	Trim       bool             `json:"trim,omitempty" jsonschema:"find the document on the scanner background and cut the margin around it; a page without a clear border is left as it is"`
+	Deskew     bool             `json:"deskew,omitempty" jsonschema:"straighten a page whose text lines are turned, by up to 15 degrees"`
+	Rotate     int              `json:"rotate,omitempty" jsonschema:"turn the page clockwise by 90, 180 or 270 degrees"`
+	AutoLevels bool             `json:"auto_levels,omitempty" jsonschema:"stretch the tones to black and white, for faint or washed-out pages"`
+	Brightness int              `json:"brightness,omitempty" jsonschema:"-100 (darker) to 100 (lighter); 0 changes nothing"`
+	Contrast   int              `json:"contrast,omitempty" jsonschema:"-100 (flatter) to 100 (stronger); 0 changes nothing"`
 }
 
 type pageOut struct {
@@ -182,7 +185,7 @@ func (s *server) adjustScanPage(_ context.Context, _ *mcp.CallToolRequest, in ad
 	for i, p := range pages {
 		ids[i] = p.ID
 	}
-	adj := imageadjust.Settings{Rotate: in.Rotate, AutoLevels: in.AutoLevels, Brightness: in.Brightness, Contrast: in.Contrast}
+	adj := imageadjust.Settings{Crop: in.Crop, Trim: in.Trim, Deskew: in.Deskew, Rotate: in.Rotate, AutoLevels: in.AutoLevels, Brightness: in.Brightness, Contrast: in.Contrast}
 	for _, id := range ids {
 		if sc, err = s.hub.AdjustScanPage(sc.ID, id, adj); err != nil {
 			return nil, nil, err
@@ -272,12 +275,14 @@ func (s *server) addScanTools(srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:  "adjust_scan_page",
-		Title: "Rotate or correct a scanned page",
-		Description: "Rotate a scanned page, or make a faint page readable with auto_levels, brightness and contrast. " +
-			"Settings always apply to the page as scanned, so call again with other values to change them, or with none to undo. " +
+		Title: "Adjust a scanned page",
+		Description: "Crop a scanned page, trim the scanner background around it, straighten it (deskew), rotate it, " +
+			"or make a faint page readable with auto_levels, brightness and contrast. " +
+			"Crop is in fractions of the page as scanned, before any rotation; the steps run in that order: crop, trim, deskew, rotate, tones. " +
+			"Settings always apply to the page as scanned, so call again with all the values you want, or with none to undo. " +
 			"Returns the adjusted page as a picture.",
 		Annotations: &mcp.ToolAnnotations{
-			Title: "Rotate or correct a scanned page", IdempotentHint: true,
+			Title: "Adjust a scanned page", IdempotentHint: true,
 			DestructiveHint: ptr(false), OpenWorldHint: ptr(false),
 		},
 		InputSchema: adjustSchema,
