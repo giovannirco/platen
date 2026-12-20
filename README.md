@@ -34,6 +34,7 @@ Three things were missing at my house:
 - Works with printers that take PDF (sent untouched) and with printers that don't (rendered in-process and sent as PWG Raster).
 - Copies, two-sided printing in the IPP attributes (including the back-side rotation raster printers ask for), colour or black, draft/normal/high quality, paper size, page ranges. Duplex has not been checked on paper on the Canon; see [Tested with](#tested-with).
 - Ink or toner levels, paper and printer state. Activity shows the jobs waiting at each printer, including those sent from other computers, and can cancel them.
+- **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.
 
 **Scan**
@@ -51,7 +52,7 @@ Three things were missing at my house:
 
 **For agents (MCP)**
 
-- Eleven tools with output schemas and annotations; scans come back as pictures the model can read.
+- Twelve tools with output schemas and annotations; scans come back as pictures the model can read.
 - Asks the *person* (not the model) before using a lot of paper, and between flatbed pages, through the protocol's elicitation mechanism.
 - Stateless Streamable HTTP endpoint (protocol revision 2026-07-28) and stdio; older clients work too.
 - Two interactive views for hosts that support MCP Apps: printer status with ink gauges, and the scanned page with "scan next page".
@@ -189,6 +190,7 @@ Then just ask: *"Scan the page on the printer and tell me what it is"*, *"File i
 | `list_devices` | Printers, scanners and whether Paperless is connected |
 | `printer_status` | State, ink levels, paper, queue (with an interactive view) |
 | `print_document` | Print from a URL, Paperless, a scan, text, a file or inline content; `dry_run` reports pages and sheets |
+| `print_test_page` | Print one sheet with nozzle patterns, colour and grey bars and alignment lines |
 | `list_print_jobs` / `cancel_print_job` | History and cancelling |
 | `scan_document` | Scan a page and return it as a picture and a PDF; `scan_id` adds a page to the same document |
 | `adjust_scan_page` | Crop, trim, straighten or rotate a page, or make a faint one readable; reversible |
@@ -210,6 +212,9 @@ curl -F file=@report.pdf -F duplex=long-edge http://platen.lan:8080/api/v1/print
 
 # How much paper would it take?
 curl -F file=@report.pdf -F dry_run=true http://platen.lan:8080/api/v1/print
+
+# Print a test page (nozzle check, colour bars, alignment)
+curl -X POST http://platen.lan:8080/api/v1/printers/inkjet/test-page
 
 # Scan the glass and download the PDF
 id=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"resolution":300}' \

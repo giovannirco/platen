@@ -21,6 +21,19 @@ Page selection preserves the requested order. An unchanged PDF can pass through 
 
 If `Print-Job` reports that the printer is busy, Platen reports that the job was not accepted. It does not retry the submission automatically. A successful submission and a later failure to refresh history are reported separately, so the browser does not encourage a duplicate print.
 
+### Test page and maintenance
+
+`POST /api/v1/printers/{id}/test-page`, the `print_test_page` tool and **Print a test page** in the web interface print one sheet that Platen draws itself at the paper size and resolution it would use for any other job:
+
+- a nozzle pattern (a staircase of short lines) for cyan, magenta, yellow and black, and for any other supply the printer reports with a colour, drawn in that colour;
+- colour bars and ten grey steps from 10% to 100%;
+- fine alignment lines and corner marks at the edge of the printable area;
+- the printer's name and model, its ink levels, the date and Platen's version.
+
+Broken or missing lines in a nozzle pattern mean the print heads need cleaning. The test page is one sheet, so it never asks for confirmation.
+
+IPP has no standard operation for cleaning or aligning the heads, and every vendor does it differently. Platen does not guess: when the printer reports a `printer-more-info` address, the printer status carries it as `admin_url` and the web interface links to it as **Printer's maintenance page**. Start cleaning and alignment there or on the printer's control panel.
+
 ### Rendering
 
 PDF pages are rendered by **PDFium**, the engine used by Chrome, compiled to WebAssembly and run inside the Platen process by wazero. There is no cgo and no external program. One page is rendered at a time and streamed to the printer, so memory use does not grow with the length of the document.
