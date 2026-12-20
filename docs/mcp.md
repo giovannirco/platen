@@ -32,7 +32,7 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 | Tool | Changes something? | Notes |
 |---|---|---|
 | `list_devices` | no | start here; each scanner's `sources_detail` gives the resolutions, colour modes and area of the glass, the feeder and the two-sided feeder |
-| `printer_status` | no | ink, paper, queue; interactive view |
+| `printer_status` | no | ink, paper, queue; interactive view. `kind` is `ipp` or `raw`; a raw printer also gives its `language` (`pcl`, `postscript`, `escpos`) and reports no state, ink or queue |
 | `print_document` | prints | exactly one source: `url`, `paperless_document_id`, `scan_id`, `text`, `file_path`, `content_base64`; `layout: "id-card"` for a two-page scan of a card |
 | `print_test_page` | prints one sheet | never asks for confirmation; `printer_status` gives the printer's `admin_url` for head cleaning |
 | `list_print_jobs` | no | Platen's own history |
