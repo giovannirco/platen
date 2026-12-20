@@ -162,6 +162,23 @@ func (s imageSource) Render(_ int, t render.Target) (image.Image, error) {
 }
 func (s imageSource) Close() {}
 
+// rasterSource is a PWG or Apple Raster document from a print client. Its
+// pages already cover the whole sheet, so they get no margin of their own.
+type rasterSource struct{ doc *raster.Document }
+
+func (s rasterSource) Pages() int { return s.doc.Pages() }
+func (s rasterSource) Render(i int, t render.Target) (image.Image, error) {
+	img, err := s.doc.Page(i)
+	if err != nil {
+		return nil, err
+	}
+	t.Margin = 0
+	return render.FitImage(img, t), nil
+}
+func (s rasterSource) Close() {}
+
+func openRaster(data []byte) (*raster.Document, error) { return raster.Open(data, maxPicturePixels) }
+
 type textSource struct {
 	text   string
 	layout *render.TextLayout
@@ -487,6 +504,12 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			}
 			pl.source = imageSource{img}
 		}
+	case "raster":
+		pages, err := openRaster(doc.data)
+		if err != nil {
+			return nil, invalid("the raster document can't be read: %v", err)
+		}
+		pl.source = rasterSource{pages}
 	case "text":
 		t := pl.target
 		t.Margin = renderDPI * 12 / 25 // 12 mm
