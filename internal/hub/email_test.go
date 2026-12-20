@@ -112,10 +112,12 @@ func TestEmailScanRefusals(t *testing.T) {
 		{hub.EmailRequest{To: "you@example.com"}, hub.ErrNotAllowed},
 		{hub.EmailRequest{To: "me@example.com\r\nBcc: evil@attacker.net"}, hub.ErrInvalid},
 		{hub.EmailRequest{To: "me@example.com, evil@attacker.net"}, hub.ErrInvalid},
+		{hub.EmailRequest{To: `"evil@attacker.net>"@family.org`}, hub.ErrInvalid},
 		{hub.EmailRequest{To: "me@example.com", Subject: "Scan\nBcc: evil@attacker.net"}, hub.ErrInvalid},
 		{hub.EmailRequest{To: "me@example.com", Subject: strings.Repeat("s", 201)}, hub.ErrInvalid},
 		{hub.EmailRequest{To: "me@example.com", Message: strings.Repeat("m", 10001)}, hub.ErrInvalid},
 		{hub.EmailRequest{}, hub.ErrInvalid},
+		{hub.EmailRequest{To: strings.Repeat("m", 310) + "@example.com"}, hub.ErrInvalid},
 	} {
 		if _, err := f.hub.EmailScan(ctx, sc.ID, tc.req); !errors.Is(err, tc.want) || err.Error() == tc.want.Error() {
 			t.Errorf("%+v: got %v, want %v", tc.req, err, tc.want)

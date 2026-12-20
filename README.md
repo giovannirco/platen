@@ -58,7 +58,7 @@ Three things were missing at my house:
 
 **For agents (MCP)**
 
-- Twelve tools with output schemas and annotations; scans come back as pictures the model can read.
+- Twelve tools (thirteen with email) with output schemas and annotations; scans come back as pictures the model can read.
 - Asks the *person* (not the model) before using a lot of paper, and between flatbed pages, through the protocol's elicitation mechanism.
 - Stateless Streamable HTTP endpoint (protocol revision 2026-07-28) and stdio; older clients work too.
 - Two interactive views for hosts that support MCP Apps: printer status with ink gauges, and the scanned page with "scan next page".
@@ -203,6 +203,7 @@ Then just ask: *"Scan the page on the printer and tell me what it is"*, *"File i
 | `list_scans` / `delete_scan` | Scans held by Platen |
 | `file_scan_in_paperless` | File a scan with title, tags, correspondent, type and date |
 | `search_paperless` | Find documents to print |
+| `email_scan` | Email the PDF of a scan to an allowed recipient (only when `email` is configured) |
 
 There are also two prompts (`scan_and_file`, `print_carefully`) and resources for scanned documents (`platen://scans/{id}/document`). Print a scan by passing its `scan_id` to `print_document`; Platen builds the PDF from the current pages automatically.
 
