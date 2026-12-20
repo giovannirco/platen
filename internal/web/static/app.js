@@ -162,6 +162,8 @@ const state = {
 };
 
 const stateClass = { idle: 'ok', processing: 'busy', stopped: 'bad', completed: 'ok', pending: 'busy', held: 'warn', canceled: 'warn', aborted: 'bad', unknown: '' };
+const isRaw = (p) => p.kind === 'raw';
+const languageNames = { pcl: 'PCL', postscript: 'PostScript', escpos: 'ESC/POS' };
 const stateText = (s) => t('state.' + (['idle', 'processing', 'stopped', 'completed', 'pending', 'held', 'canceled', 'aborted', 'unknown'].includes(s) ? s : 'unknown'), {});
 
 // ---- home --------------------------------------------------------------------
@@ -181,7 +183,7 @@ function printerCard(p) {
   const reasons = (p.state_reasons || []).map((r) => r.replace(/-(warning|report|error)$/, '').replaceAll('-', ' '));
   card.append(
     h('div', { class: 'device-head' },
-      h('div', {}, h('div', { class: 'device-name' }, p.name), h('div', { class: 'device-model' }, p.online ? (p.make_and_model || t('printer.defaultName')) : t('printer.notReachable'))),
+      h('div', {}, h('div', { class: 'device-name' }, p.name), h('div', { class: 'device-model' }, p.online ? (p.make_and_model || (isRaw(p) ? t('printer.raw', { language: languageNames[p.language] ?? p.language }) : t('printer.defaultName'))) : t('printer.notReachable'))),
       h('span', { class: `pill ${pillClass}` }, p.online ? (stateText(p.state) || p.state) : t('state.offline'))),
   );
   if (!p.online) {
@@ -200,12 +202,12 @@ function printerCard(p) {
   }
   const meta = h('div', { class: 'device-meta' });
   if (p.media_labels?.length) meta.append(h('span', {}, t('printer.paper') + ' ', h('b', {}, [...new Set(p.media_labels)].slice(0, 2).join(', '))));
-  meta.append(h('span', {}, t('printer.queue') + ' ', h('b', {}, String(p.queued_jobs))));
+  if (!isRaw(p)) meta.append(h('span', {}, t('printer.queue') + ' ', h('b', {}, String(p.queued_jobs))));
   if ((p.sides || []).length > 1) meta.append(h('span', {}, h('b', {}, t('printer.twoSided'))));
   if (reasons.length) meta.append(h('span', {}, h('b', {}, reasons.join(', '))));
   card.append(meta, h('div', { class: 'device-actions' },
     h('a', { class: 'btn primary', href: '#/print' }, t('printer.print')),
-    h('button', { class: 'btn ghost', type: 'button', title: t('printer.findIt.title'),
+    !isRaw(p) && h('button', { class: 'btn ghost', type: 'button', title: t('printer.findIt.title'),
       onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/identify`); toast(t('printer.flashing', { name: p.name })); }) }, t('printer.findIt')),
     h('button', { class: 'btn ghost', type: 'button', title: t('printer.testPage.title'),
       onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/test-page`); toast(t('printer.testPageSent', { name: p.name })); }) }, t('printer.testPage')),
@@ -293,7 +295,7 @@ function queueRow(p, j) {
 }
 
 function renderQueues() {
-  $('#queue-block').hidden = !state.printers.length;
+  $('#queue-block').hidden = !state.printers.some((p) => !isRaw(p));
   const ours = new Set(state.jobs.map((j) => `${j.printer}:${j.printer_job_id}`));
   const rows = state.queues.flatMap(({ printer, jobs, error }) => error
     ? [h('div', { class: 'row' }, h('div', { class: 'row-meta' }, t('activity.queueError', { printer: printer.name, error })))]
@@ -942,7 +944,7 @@ async function refreshDevices() {
 }
 async function refreshJobs() { state.jobs = (await api('GET', '/jobs?limit=30')).jobs; renderHome(); renderActivity(); }
 async function refreshQueues() {
-  state.queues = await Promise.all(state.printers.map((printer) => api('GET', `/printers/${printer.id}/queue?limit=20`)
+  state.queues = await Promise.all(state.printers.filter((printer) => !isRaw(printer)).map((printer) => api('GET', `/printers/${printer.id}/queue?limit=20`)
     .then((r) => ({ printer, jobs: r.jobs || [] }), (err) => ({ printer, jobs: [], error: err.message }))));
   renderQueues();
 }

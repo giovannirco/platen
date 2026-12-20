@@ -49,6 +49,7 @@ export const TRANSLATIONS = {
 
     // Printer card
     'printer.defaultName': 'Printer',
+    'printer.raw': 'Raw {language} printer',
     'printer.notReachable': 'Not reachable',
     'printer.noAnswer': 'The printer did not answer.',
     'printer.inkLevels': 'Ink levels',
@@ -332,6 +333,7 @@ export const TRANSLATIONS = {
 
     // Printer card
     'printer.defaultName': 'Impresora',
+    'printer.raw': 'Impresora {language} directa',
     'printer.notReachable': 'No accesible',
     'printer.noAnswer': 'La impresora no respondió.',
     'printer.inkLevels': 'Niveles de tinta',
