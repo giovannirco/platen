@@ -13,6 +13,7 @@ const (
 	deskewInk     = 60
 	deskewMinInk  = 0.001
 	deskewMinTurn = 0.05
+	deskewMinGain = 1.2
 )
 
 // skewAngle measures, in degrees clockwise, how far the text lines of a
@@ -52,17 +53,23 @@ func skewAngle(img image.Image) float64 {
 		}
 		return s
 	}
-	search := func(from, to, step float64) float64 {
-		best, bestScore := 0.0, -1
+	search := func(from, to, step float64) (float64, float64) {
+		best, bestScore, total, n := 0.0, -1, 0, 0
 		for deg := from; deg <= to+step/2; deg += step {
-			if s := score(deg); s > bestScore || (s == bestScore && math.Abs(deg) < math.Abs(best)) {
+			s := score(deg)
+			if s > bestScore || (s == bestScore && math.Abs(deg) < math.Abs(best)) {
 				best, bestScore = deg, s
 			}
+			total, n = total+s, n+1
 		}
-		return best
+		return best, float64(bestScore) * float64(n) / float64(total)
 	}
-	coarse := search(-deskewMax, deskewMax, 1)
-	return math.Round(search(coarse-1, coarse+1, 0.1)*10) / 10
+	coarse, gain := search(-deskewMax, deskewMax, 1)
+	if gain < deskewMinGain {
+		return 0
+	}
+	fine, _ := search(coarse-1, coarse+1, 0.1)
+	return math.Round(fine*10) / 10
 }
 
 // deskew turns the page back by its measured skew, interpolating between

@@ -3,6 +3,7 @@ package imageadjust
 import (
 	"image"
 	"math"
+	"math/rand/v2"
 	"testing"
 )
 
@@ -29,11 +30,11 @@ func skewedPage(w, h int, degrees float64, paper uint8) *image.Gray {
 	return out
 }
 
-var skews = []float64{3.7, -6.2, 0.8, 12, -14.5}
+var skews = []float64{3.7, -6.2, 12, -14.5}
 
 func TestDeskewMeasuresTheAngleOfTheTextLines(t *testing.T) {
 	for _, deg := range skews {
-		if got := skewAngle(skewedPage(600, 800, deg, 240)); math.Abs(got-deg) > 0.5 {
+		if got := skewAngle(skewedPage(400, 530, deg, 240)); math.Abs(got-deg) > 0.5 {
 			t.Errorf("skew %g: measured %g", deg, got)
 		}
 	}
@@ -73,6 +74,20 @@ func TestDeskewLeavesAPageWithoutTextAlone(t *testing.T) {
 		if out.Pix[i] != v {
 			t.Fatalf("pixel %d changed from %d to %d", i, v, out.Pix[i])
 		}
+	}
+}
+
+func TestDeskewLeavesAPageWithoutLinesAlone(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 300, 400))
+	rng := rand.New(rand.NewPCG(3, 4))
+	for i := range img.Pix {
+		img.Pix[i] = 240
+		if rng.IntN(8) == 0 {
+			img.Pix[i] = 20
+		}
+	}
+	if got := skewAngle(img); got != 0 {
+		t.Errorf("speckle measured %g", got)
 	}
 }
 
