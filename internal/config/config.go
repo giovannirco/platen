@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -138,6 +139,149 @@ type Printer struct {
 	Default bool `yaml:"default" json:"default"`
 	// InsecureTLS accepts self-signed certificates, which most printers have.
 	InsecureTLS bool `yaml:"insecure_tls" json:"insecure_tls,omitempty"`
+	// Raw is a printer without IPP, sent PCL, PostScript or ESC/POS directly.
+	// A printer has either URI or Raw.
+	Raw *RawPrinter `yaml:"raw" json:"raw,omitempty"`
+}
+
+// Languages a raw printer can be sent.
+const (
+	LanguagePCL        = "pcl"
+	LanguagePostScript = "postscript"
+	LanguageESCPOS     = "escpos"
+)
+
+// RawPrinter is a printer Platen writes a job to directly: a USB printer's
+// device file or a TCP port (usually 9100). Platen can't ask it anything, so
+// its paper, sides and colour come from here.
+type RawPrinter struct {
+	// Device is the printer's device file, such as /dev/usb/lp0.
+	Device string `yaml:"device" json:"device,omitempty"`
+	// Address is host:port; the port defaults to 9100.
+	Address string `yaml:"address" json:"address,omitempty"`
+	// Language is pcl, postscript or escpos.
+	Language string `yaml:"language" json:"language"`
+	// Paper is the loaded paper: a4 (default), a3, a5, letter or legal. Not for escpos.
+	Paper string `yaml:"paper" json:"paper,omitempty"`
+	// Duplex tells that the printer prints on both sides. Not for escpos.
+	Duplex bool `yaml:"duplex" json:"duplex,omitempty"`
+	// Color tells that the printer prints in colour. Only for postscript.
+	Color bool `yaml:"color" json:"color,omitempty"`
+	// DPI is the resolution pages are rendered at: 300 by default, 203 for escpos.
+	DPI int `yaml:"dpi" json:"dpi"`
+	// WidthMM is the printable width of an escpos printer's roll, such as 72
+	// for 80 mm paper or 48 for 58 mm paper.
+	WidthMM float64 `yaml:"width_mm" json:"width_mm,omitempty"`
+}
+
+// DotWidth is the printable width of an escpos roll in dots, rounded to a
+// whole byte of eight dots.
+func (r *RawPrinter) DotWidth() int {
+	return int(r.WidthMM*float64(r.DPI)/25.4/8+0.5) * 8
+}
+
+var rawPapers = map[string]bool{"a4": true, "a3": true, "a5": true, "letter": true, "legal": true}
+
+var pclResolutions = map[int]bool{75: true, 100: true, 150: true, 200: true, 300: true, 600: true}
+
+// validateRaw checks a raw printer and fills its defaults.
+func validateRaw(i int, p *Printer) []error {
+	r := p.Raw
+	field := fmt.Sprintf("printers[%d].raw", i)
+	var errs []error
+	if p.URI != "" {
+		errs = append(errs, fmt.Errorf("printers[%d]: set either uri or raw, not both", i))
+	}
+	if p.InsecureTLS {
+		errs = append(errs, fmt.Errorf("printers[%d]: insecure_tls applies to IPP printers only", i))
+	}
+	switch {
+	case (r.Device == "") == (r.Address == ""):
+		errs = append(errs, fmt.Errorf("%s: set exactly one of raw.device and raw.address", field))
+	case r.Device != "" && !strings.HasPrefix(r.Device, "/"):
+		errs = append(errs, fmt.Errorf("%s.device %q must be an absolute path such as /dev/usb/lp0", field, r.Device))
+	case r.Address != "":
+		addr, err := rawAddress(r.Address)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s.address %q: %v", field, r.Address, err))
+		}
+		r.Address = addr
+	}
+	switch r.Language {
+	case "":
+		errs = append(errs, fmt.Errorf("%s.language is required: pcl, postscript or escpos", field))
+		return errs
+	case LanguagePCL, LanguagePostScript, LanguageESCPOS:
+	default:
+		return append(errs, fmt.Errorf("%s.language %q: use pcl, postscript or escpos", field, r.Language))
+	}
+	if r.Language == LanguageESCPOS {
+		return append(errs, validateESCPOS(field, r)...)
+	}
+	if r.WidthMM != 0 {
+		errs = append(errs, fmt.Errorf("%s.width_mm is only for escpos printers", field))
+	}
+	if r.Paper == "" {
+		r.Paper = "a4"
+	}
+	if !rawPapers[r.Paper] {
+		errs = append(errs, fmt.Errorf("%s.paper %q: use a4, a3, a5, letter or legal", field, r.Paper))
+	}
+	if r.DPI == 0 {
+		r.DPI = 300
+	}
+	if r.Language == LanguagePCL {
+		if r.Color {
+			errs = append(errs, fmt.Errorf("%s.color: Platen prints PCL in black and white only; set color: false or use postscript", field))
+		}
+		if !pclResolutions[r.DPI] {
+			errs = append(errs, fmt.Errorf("%s.dpi %d: PCL takes 75, 100, 150, 200, 300 or 600", field, r.DPI))
+		}
+	} else if r.DPI < 72 || r.DPI > 1200 {
+		errs = append(errs, fmt.Errorf("%s.dpi %d: use 72 to 1200", field, r.DPI))
+	}
+	return errs
+}
+
+func validateESCPOS(field string, r *RawPrinter) []error {
+	var errs []error
+	if r.Paper != "" {
+		errs = append(errs, fmt.Errorf("%s.paper: an escpos printer prints on a roll; set raw.width_mm instead", field))
+	}
+	if r.Duplex {
+		errs = append(errs, fmt.Errorf("%s.duplex: escpos printers print on one side", field))
+	}
+	if r.Color {
+		errs = append(errs, fmt.Errorf("%s.color: escpos printers print in black and white", field))
+	}
+	if r.DPI == 0 {
+		r.DPI = 203
+	}
+	if r.DPI < 72 || r.DPI > 600 {
+		errs = append(errs, fmt.Errorf("%s.dpi %d: use 72 to 600", field, r.DPI))
+	}
+	if r.WidthMM < 20 || r.WidthMM > 120 {
+		errs = append(errs, fmt.Errorf("%s.width_mm %g: set the printable width of the roll in millimetres, 20 to 120 (72 for 80 mm paper, 48 for 58 mm paper)", field, r.WidthMM))
+	}
+	return errs
+}
+
+// rawAddress checks host:port and adds the default port 9100 when it is missing.
+func rawAddress(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		host, port = strings.Trim(addr, "[]"), "9100"
+		if _, ipErr := netip.ParseAddr(host); strings.Contains(host, ":") && ipErr != nil {
+			return addr, errors.New("use host:port, such as 192.0.2.30:9100")
+		}
+	}
+	if host == "" || strings.ContainsAny(host, "/ ") {
+		return addr, errors.New("use host:port, such as 192.0.2.30:9100")
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return addr, errors.New("the port must be a number from 1 to 65535")
+	}
+	return net.JoinHostPort(host, port), nil
 }
 
 // Scanner is an eSCL (AirScan) scanner.
@@ -339,8 +483,9 @@ func (c *Config) Validate() error {
 		if p.Name == "" {
 			p.Name = p.ID
 		}
-		u, err := url.Parse(p.URI)
-		if err != nil || u.Host == "" {
+		if p.Raw != nil {
+			errs = append(errs, validateRaw(i, p)...)
+		} else if u, err := url.Parse(p.URI); err != nil || u.Host == "" {
 			errs = append(errs, fmt.Errorf("printers[%d].uri %q is not a URL", i, p.URI))
 		} else {
 			switch u.Scheme {
