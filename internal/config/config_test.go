@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, content string) string {
@@ -193,5 +194,46 @@ func TestAllowOpenEnvIsTheSameGate(t *testing.T) {
 	}
 	if err := cfg.CheckOpenListen(false); err == nil {
 		t.Fatal("a negative PLATEN_ALLOW_OPEN must not bypass the refuse")
+	}
+}
+
+func TestLoadAlerts(t *testing.T) {
+	cfg, err := Load(write(t, "alerts:\n  webhook_url: 'https://ntfy.sh/my-printer?tpl=yes&m={{.message}}'\n  ink_below: 20\n  check_every: 5m\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Alerts
+	if !a.Enabled() || a.WebhookURL != "https://ntfy.sh/my-printer?tpl=yes&m={{.message}}" || a.InkBelow != 20 || a.CheckEvery != 5*time.Minute {
+		t.Errorf("alerts: %+v", a)
+	}
+	cfg, err = Load(write(t, "alerts:\n  webhook_url: http://homeassistant.lan:8123/api/webhook/printer\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cfg.Alerts; a.InkBelow != 15 || a.CheckEvery != 10*time.Minute {
+		t.Errorf("alert defaults: %+v", a)
+	}
+	cfg, err = Load("")
+	if err != nil || cfg.Alerts.Enabled() {
+		t.Errorf("alerts without a webhook: %+v %v", cfg.Alerts, err)
+	}
+}
+
+func TestLoadRejectsBadAlerts(t *testing.T) {
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"scheme":      {"alerts:\n  webhook_url: ftp://example.com/x\n", "alerts.webhook_url"},
+		"no host":     {"alerts:\n  webhook_url: 'https:///x'\n", "alerts.webhook_url"},
+		"ink above":   {"alerts:\n  webhook_url: https://ntfy.sh/x\n  ink_below: 101\n", "alerts.ink_below"},
+		"ink below":   {"alerts:\n  webhook_url: https://ntfy.sh/x\n  ink_below: -1\n", "alerts.ink_below"},
+		"too often":   {"alerts:\n  webhook_url: https://ntfy.sh/x\n  check_every: 30s\n", "alerts.check_every"},
+		"no duration": {"alerts:\n  check_every: often\n", "often"},
+	} {
+		_, err := Load(write(t, tc.yaml))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want an error mentioning %q", name, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "ntfy.sh/x") {
+			t.Errorf("%s: the error shows the webhook address, which is a secret: %v", name, err)
+		}
 	}
 }
