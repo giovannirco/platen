@@ -863,3 +863,64 @@ func TestTestPage(t *testing.T) {
 		t.Error("the OpenAPI document does not describe the test page and admin_url")
 	}
 }
+
+func TestIDCardCopy(t *testing.T) {
+	f := newFixture(t, false)
+	status, sc := f.do(t, "POST", "/api/v1/scans", map[string]any{"resolution": 75})
+	if status != 201 {
+		t.Fatalf("start scan: %d %v", status, sc)
+	}
+	id := sc["id"].(string)
+	idCard := map[string]any{"layout": "id-card", "dry_run": true}
+	status, out := f.do(t, "POST", "/api/v1/scans/"+id+"/print", idCard)
+	if status != 400 || errorCode(out) != "invalid" || !strings.Contains(fmt.Sprint(out["error"]), "exactly 2 pages") {
+		t.Errorf("one side: %d %v", status, out)
+	}
+	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/pages", nil); status != 201 {
+		t.Fatalf("scan the back: %d", status)
+	}
+	status, out = f.do(t, "POST", "/api/v1/scans/"+id+"/print", idCard)
+	if status != 200 || out["pages"] != float64(1) || out["document_pages"] != float64(1) {
+		t.Errorf("both sides: %d %v", status, out)
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range map[string]string{"scan_id": id, "layout": "id-card", "dry_run": "true"} {
+		_ = mw.WriteField(k, v)
+	}
+	mw.Close()
+	status, out = f.do(t, "POST", "/api/v1/print", &buf, "Content-Type", mw.FormDataContentType())
+	if status != 200 || out["document_pages"] != float64(1) {
+		t.Errorf("form with a layout: %d %v", status, out)
+	}
+	status, out = f.do(t, "POST", "/api/v1/print", map[string]any{"source": map[string]any{"text": "hi"}, "layout": "id-card", "dry_run": true})
+	if status != 400 || !strings.Contains(fmt.Sprint(out["error"]), "scan id") {
+		t.Errorf("text with the id-card layout: %d %v", status, out)
+	}
+	status, out = f.do(t, "POST", "/api/v1/scans/"+id+"/print", map[string]any{"layout": "poster"})
+	if status != 400 || errorCode(out) != "invalid" {
+		t.Errorf("unknown layout: %d %v", status, out)
+	}
+	resp, err := http.Get(f.srv.URL + "/api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var spec struct {
+		Paths map[string]map[string]struct {
+			RequestBody struct {
+				Content map[string]struct {
+					Schema struct {
+						Properties map[string]any `json:"properties"`
+					} `json:"schema"`
+				} `json:"content"`
+			} `json:"requestBody"`
+		} `json:"paths"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec.Paths["/api/v1/scans/{id}/print"]["post"].RequestBody.Content["application/json"].Schema.Properties["layout"] == nil {
+		t.Error("the OpenAPI scan print request lacks layout")
+	}
+}
