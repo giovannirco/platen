@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/jpeg"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -191,6 +192,32 @@ func TestToolsAreDescribed(t *testing.T) {
 	raw, _ := json.Marshal(tools["print_document"].InputSchema)
 	if !strings.Contains(string(raw), `"long-edge"`) || !strings.Contains(string(raw), `"dry_run"`) {
 		t.Errorf("print_document input schema lacks enums or fields: %s", raw)
+	}
+	for _, name := range []string{"adjust_scan_page", "scan_document"} {
+		raw, _ := json.Marshal(tools[name].InputSchema)
+		var schema struct {
+			Required   []string                   `json:"required"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		props := string(raw)
+		if name == "scan_document" {
+			var adjust struct {
+				Required []string `json:"required"`
+			}
+			_ = json.Unmarshal(schema.Properties["adjust"], &adjust)
+			schema.Required = adjust.Required
+		}
+		for _, field := range []string{`"crop"`, `"trim"`, `"deskew"`} {
+			if !strings.Contains(props, field) {
+				t.Errorf("%s input schema lacks %s", name, field)
+			}
+		}
+		if slices.Contains(schema.Required, "crop") {
+			t.Errorf("%s requires a crop: %v", name, schema.Required)
+		}
 	}
 }
 
@@ -449,6 +476,21 @@ func TestAdjustScanPage(t *testing.T) {
 	}
 	if res, _ := call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "rotate": 45}); !res.IsError {
 		t.Error("rotate 45 was accepted")
+	}
+	full := page["width_px"].(float64)
+	res, out = call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "crop": map[string]any{"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "trim": true, "deskew": true})
+	if res.IsError {
+		t.Fatalf("crop: %s", textOf(res))
+	}
+	if w := out["pages"].([]any)[0].(map[string]any)["width_px"].(float64); w > full/2+1 {
+		t.Errorf("crop kept %g of %g pixels", w, full)
+	}
+	if res, _ := call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "crop": map[string]any{"x": 0.6, "y": 0, "w": 0.5, "h": 1}}); !res.IsError {
+		t.Error("a crop off the page was accepted")
+	}
+	res, _ = call(t, cs, "scan_document", map[string]any{"resolution": 75, "adjust": map[string]any{"crop": map[string]any{"x": 0, "y": 0, "w": 0.5, "h": 0.5}, "deskew": true}})
+	if res.IsError {
+		t.Fatalf("scan with crop: %s", textOf(res))
 	}
 }
 
