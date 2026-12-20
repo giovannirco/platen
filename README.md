@@ -39,6 +39,7 @@ Three things were missing at my house:
 **Scan**
 
 - Flatbed and document feeder (two-sided when the feeder can), colour or gray, every resolution the scanner reports for the glass and for the feeder, common paper sizes or a custom area.
+- Skip blank pages in feeder scans, such as the empty backs of one-sided sheets scanned two-sided; the scan says how many were left out.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
 - Crop a page (drag a rectangle in the page view), trim the scanner background around it, straighten a crooked page, rotate it and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
 - Photocopy: scan, then print.

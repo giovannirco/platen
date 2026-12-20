@@ -58,6 +58,8 @@ Three details from real hardware:
 - A two-sided feeder delivers the front and back of each sheet in turn. Some turn the sheet over to scan the back, so the back sides arrive upside down; `rotate_back_sides: true` on the scanner turns every back side by 180°, as a page adjustment that can be reset.
 - An empty feeder does not always answer with an error. Some scanners end the job with 404 or 503; AirSane answers 200 with an empty or cut-off body. After at least one page, Platen treats any of those as the end of the feeder.
 
+With `skip_blank`, each page is checked as it arrives (`internal/blankpage`). A margin of 3% on every side is ignored, where scanner edges, the lid's shadow and punch holes sit. The rest is reduced to a grid of at most 512 cells along the long side, each keeping its darkest and lightest value so thin strokes survive, and the paper colour is the median cell. A page on which fewer than 0.3% of the cells differ clearly from the paper is left out, and the scan counts it in `skipped_blank`. A skipped page still counts as a front or a back side for `rotate_back_sides`. If every page is blank, the scan fails rather than producing an empty document.
+
 Pages are stored as the JPEGs the scanner delivers. A PDF is built by wrapping those JPEGs (`internal/pdfw`), without recompressing them.
 
 A page can be cropped, trimmed, straightened, rotated in 90° steps and its tone corrected (auto levels, brightness, contrast) by Platen itself, so this works on scanners that offer none of it (`internal/imageadjust`). The steps run in that order. A crop is a rectangle in fractions of the page as scanned, so it means the same at any resolution and whatever the rotation; the crop tool in the web interface draws on the scanned original.
