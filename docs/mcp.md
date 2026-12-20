@@ -37,7 +37,7 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 | `print_test_page` | prints one sheet | never asks for confirmation; `printer_status` gives the printer's `admin_url` for head cleaning |
 | `list_print_jobs` | no | Platen's own history |
 | `cancel_print_job` | cancels | |
-| `scan_document` | scans, stores the result | returns up to three page pictures and a link to the PDF; `resolution` is one the source lists in `sources_detail`; `skip_blank` leaves out nearly empty pages and the result reports `skipped_blank`; `adjust` crops, trims, straightens, rotates or corrects every page; interactive view |
+| `scan_document` | scans, stores the result | returns up to three page pictures and a link to the document, a PDF unless `format` is `jpeg` or `png`; `resolution` is one the source lists in `sources_detail`; `skip_blank` leaves out nearly empty pages and the result reports `skipped_blank`; `adjust` crops, trims, straightens, rotates or corrects every page; interactive view |
 | `adjust_scan_page` | changes a page, reversibly | `crop` (`{x, y, w, h}` in fractions of the page as scanned, before rotation), `trim`, `deskew`, rotate (90, 180, 270), `auto_levels`, `brightness`, `contrast`; one `page` or all; settings apply to the page as scanned in that order, none restores it |
 | `list_scans` | no | |
 | `file_scan_in_paperless` | uploads | waits for Paperless to import the document and returns its address |
@@ -56,7 +56,7 @@ To copy a scan, pass its `scan_id` to `print_document`. Platen prepares a PDF fr
 
 ## Resources
 
-- `platen://scans/{scan_id}/document`: the PDF of a scan.
+- `platen://scans/{scan_id}/document`: the PDF of a scan. With `?format=jpeg` or `?format=png`, one picture per page instead.
 - `platen://scans/{scan_id}/pages/{page}`: one page as JPEG.
 - `platen://printers/{printer_id}`: printer state as JSON.
 
