@@ -59,6 +59,7 @@ func cmdServe(ctx context.Context, args []string) error {
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	go h.RunMaintenance(ctx)
+	go h.RunAlerts(ctx)
 	h.ResumeJobs()
 
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
@@ -67,7 +68,7 @@ func cmdServe(ctx context.Context, args []string) error {
 	}
 	log.Info("Platen is running", "version", version, "listen", ln.Addr().String(), "url", cfg.Server.BaseURL, "mcp", cfg.Server.BaseURL+"/mcp",
 		"printers", len(cfg.Printers), "scanners", len(cfg.Scanners), "paperless", h.PaperlessEnabled(),
-		"tokens", len(cfg.Auth.Tokens), "trusted_networks", cfg.Auth.TrustedNetworks)
+		"tokens", len(cfg.Auth.Tokens), "trusted_networks", cfg.Auth.TrustedNetworks, "alerts", cfg.Alerts.Enabled())
 	logOpenAuth(log, cfg)
 	logInsecureTLS(log, cfg)
 
