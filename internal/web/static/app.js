@@ -206,7 +206,10 @@ function printerCard(p) {
   card.append(meta, h('div', { class: 'device-actions' },
     h('a', { class: 'btn primary', href: '#/print' }, t('printer.print')),
     h('button', { class: 'btn ghost', type: 'button', title: t('printer.findIt.title'),
-      onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/identify`); toast(t('printer.flashing', { name: p.name })); }) }, t('printer.findIt'))));
+      onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/identify`); toast(t('printer.flashing', { name: p.name })); }) }, t('printer.findIt')),
+    h('button', { class: 'btn ghost', type: 'button', title: t('printer.testPage.title'),
+      onclick: (ev) => busy(ev.currentTarget, async () => { await api('POST', `/printers/${p.id}/test-page`); toast(t('printer.testPageSent', { name: p.name })); }) }, t('printer.testPage')),
+    p.admin_url && h('a', { class: 'btn ghost', href: p.admin_url, target: '_blank', rel: 'noopener', title: t('printer.maintenance.title') }, t('printer.maintenance'))));
   return card;
 }
 

@@ -60,6 +60,11 @@ export const TRANSLATIONS = {
     'printer.findIt': 'Find it',
     'printer.findIt.title': 'Make the printer flash, to see which one it is',
     'printer.flashing': '{name} is flashing.',
+    'printer.testPage': 'Print a test page',
+    'printer.testPage.title': 'One sheet with nozzle patterns, colour bars and alignment lines; broken lines mean the heads need cleaning',
+    'printer.testPageSent': 'Test page sent to {name}.',
+    'printer.maintenance': "Printer's maintenance page",
+    'printer.maintenance.title': "Head cleaning and alignment are started on the printer's own web page",
 
     // Scanner card
     'scanner.defaultName': 'Scanner',
@@ -324,6 +329,11 @@ export const TRANSLATIONS = {
     'printer.findIt': 'Localizar',
     'printer.findIt.title': 'Hacer que la impresora parpadee para identificarla',
     'printer.flashing': '{name} está parpadeando.',
+    'printer.testPage': 'Imprimir una página de prueba',
+    'printer.testPage.title': 'Una hoja con patrones de inyectores, barras de color y líneas de alineación; las líneas cortadas indican que hay que limpiar los cabezales',
+    'printer.testPageSent': 'Página de prueba enviada a {name}.',
+    'printer.maintenance': 'Página de mantenimiento de la impresora',
+    'printer.maintenance.title': 'La limpieza y la alineación de los cabezales se inician en la página web de la propia impresora',
 
     // Scanner card
     'scanner.defaultName': 'Escáner',
