@@ -10,6 +10,7 @@ import (
 
 	"github.com/OpenPrinting/goipp"
 
+	"github.com/giovannirco/platen/internal/config"
 	"github.com/giovannirco/platen/internal/hub"
 	"github.com/giovannirco/platen/internal/ipp"
 )
@@ -41,7 +42,7 @@ type capabilities struct {
 	printer               *ipp.Printer // nil when the printer can't be reached
 }
 
-func (s *Server) capabilities(st hub.PrinterStatus) capabilities {
+func capabilitiesOf(cfg *config.Config, st hub.PrinterStatus) capabilities {
 	p := st.Printer
 	if p == nil {
 		p = &ipp.Printer{}
@@ -86,7 +87,7 @@ func (s *Server) capabilities(st hub.PrinterStatus) capabilities {
 		}
 	}
 	sort.Ints(c.resolutions)
-	c.maxCopies = s.cfg.Limits.MaxCopies
+	c.maxCopies = cfg.Limits.MaxCopies
 	if p.MaxCopies > 0 {
 		c.maxCopies = min(c.maxCopies, p.MaxCopies)
 	}
@@ -123,11 +124,30 @@ func (c capabilities) urf() []string {
 	return out
 }
 
-// pdl lists the document formats for the mDNS TXT record.
-func pdl() string { return strings.Join(formats[1:], ",") }
+// TXT returns the DNS-SD TXT record that AirPrint, Mopria and IPP Everywhere
+// clients expect for a printer.
+func TXT(cfg *config.Config, st hub.PrinterStatus) []string {
+	c := capabilitiesOf(cfg, st)
+	flag := map[bool]string{true: "T", false: "F"}
+	air := "none"
+	if len(cfg.Auth.TrustedNetworks) == 0 {
+		air = "username,password"
+	}
+	txt := []string{
+		"txtvers=1", "qtotal=1", "rp=" + strings.TrimPrefix(Path(st.ID), "/"),
+		"ty=" + c.model, "product=(" + c.model + ")", "note=" + c.location,
+		"pdl=" + strings.Join(formats[1:], ","), "URF=" + strings.Join(c.urf(), ","),
+		"Color=" + flag[c.color], "Duplex=" + flag[c.duplex], "UUID=" + UUID(st.ID),
+		"adminurl=" + cfg.Server.BaseURL, "kind=document", "air=" + air,
+	}
+	for i, kv := range txt {
+		txt[i] = truncate(kv, 255)
+	}
+	return txt
+}
 
 func (s *Server) addPrinterAttributes(r *request, st hub.PrinterStatus) {
-	c := s.capabilities(st)
+	c := capabilitiesOf(s.cfg, st)
 	authentication := "none"
 	if s.opts.AuthRequired != nil && s.opts.AuthRequired(r.http) {
 		authentication = "basic"
