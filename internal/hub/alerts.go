@@ -84,7 +84,7 @@ func (h *Hub) RunAlerts(ctx context.Context) {
 // CheckAlerts checks every printer once and posts an alert for each change
 // since the last check: ink falling low or refilled, an error state reason
 // appearing or clearing, and a printer going offline (after two failed
-// checks) or coming back. What was reported is kept in the data directory,
+// checks) or coming back. Raw printers can't be asked and are left out. What was reported is kept in the data directory,
 // so a restart sends nothing twice. An alert that can't be delivered is tried
 // again at the next check.
 func (h *Hub) CheckAlerts(ctx context.Context) {
@@ -97,6 +97,9 @@ func (h *Hub) CheckAlerts(ctx context.Context) {
 		h.alerts = h.loadAlertState()
 	}
 	for _, p := range h.cfg.Printers {
+		if p.Raw != nil {
+			continue // a raw printer reports no state or supplies to watch
+		}
 		st := h.alerts.Printers[p.ID]
 		if st == nil {
 			st = &printerAlerts{}
