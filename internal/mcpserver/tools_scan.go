@@ -413,4 +413,31 @@ func (s *server) addScanTools(srv *mcp.Server) {
 		}
 		return &mcp.CallToolResult{Content: text("Deleted scan %s.", in.ScanID)}, deletedOut{Deleted: in.ScanID}, nil
 	})
+
+	if !s.hub.EmailEnabled() {
+		return
+	}
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:  "email_scan",
+		Title: "Email a scan",
+		Description: "Send the PDF of a scan by email to one person. Only these recipients are accepted (@ means any address of that domain): " +
+			strings.Join(s.hub.EmailRecipients(), ", ") + ". Ask the person whom to send it to; do not guess an address.",
+		Annotations: &mcp.ToolAnnotations{
+			Title: "Email a scan", ReadOnlyHint: false, IdempotentHint: false,
+			DestructiveHint: ptr(false), OpenWorldHint: ptr(true),
+		},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in emailIn) (*mcp.CallToolResult, *hub.EmailResult, error) {
+		res, err := s.hub.EmailScan(ctx, in.ScanID, hub.EmailRequest{To: in.To, Subject: in.Subject, Message: in.Message})
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{Content: text("Sent scan %s to %s.", in.ScanID, res.SentTo)}, res, nil
+	})
+}
+
+type emailIn struct {
+	ScanID  string `json:"scan_id" jsonschema:"id of the scan"`
+	To      string `json:"to" jsonschema:"one email address from the allowed recipients"`
+	Subject string `json:"subject,omitempty" jsonschema:"subject of the email; defaults to the title of the scan"`
+	Message string `json:"message,omitempty" jsonschema:"a short text for the body of the email"`
 }
