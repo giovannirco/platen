@@ -76,7 +76,7 @@
   const strings = {
     en: {
       title: 'Printer status', empty: 'Waiting for the printer…', refresh: 'Refresh',
-      labels: { idle: 'Ready', processing: 'Printing', stopped: 'Stopped' },
+      labels: { idle: 'Ready', processing: 'Printing', stopped: 'Stopped', unknown: 'Unknown' },
       printer: 'Printer', notReachable: 'Not reachable', offline: 'Offline',
       paper: 'Paper', queue: 'Queue', twoSided: 'Two-sided',
       updated: 'Updated ', refreshing: 'Refreshing…',
@@ -84,7 +84,7 @@
     },
     es: {
       title: 'Estado de la impresora', empty: 'Esperando a la impresora…', refresh: 'Actualizar',
-      labels: { idle: 'Lista', processing: 'Imprimiendo', stopped: 'Detenida' },
+      labels: { idle: 'Lista', processing: 'Imprimiendo', stopped: 'Detenida', unknown: 'Desconocido' },
       printer: 'Impresora', notReachable: 'No accesible', offline: 'Sin conexión',
       paper: 'Papel', queue: 'Cola', twoSided: 'Doble cara',
       updated: 'Actualizado ', refreshing: 'Actualizando…',
@@ -130,7 +130,7 @@
     meta.replaceChildren();
     const add = (label, value) => { const s = document.createElement('span'); const b = document.createElement('b'); b.textContent = value; s.append(label + ' ', b); meta.append(s); };
     if (p.paper_loaded && p.paper_loaded.length) add(str.paper, p.paper_loaded[0]);
-    add(str.queue, String(p.queued_jobs || 0));
+    if (p.kind !== 'raw') add(str.queue, String(p.queued_jobs || 0));
     if (p.can_duplex) add('', str.twoSided);
     if (p.state_reasons && p.state_reasons.length) add('', p.state_reasons.join(', ').replaceAll('-', ' '));
     $('note').textContent = str.updated + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

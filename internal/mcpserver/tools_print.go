@@ -23,10 +23,12 @@ type printerOut struct {
 	Online       bool     `json:"online" jsonschema:"false when the printer could not be reached"`
 	Error        string   `json:"error,omitempty"`
 	Summary      string   `json:"summary" jsonschema:"one sentence describing the printer's state"`
+	Kind         string   `json:"kind" jsonschema:"ipp, or raw for a printer Platen only sends jobs to: it reports no state, ink or queue"`
+	Language     string   `json:"language,omitempty" jsonschema:"what a raw printer is sent: pcl, postscript or escpos"`
 	State        string   `json:"state,omitempty" jsonschema:"idle, processing or stopped"`
 	StateReasons []string `json:"state_reasons,omitempty" jsonschema:"why the printer is not idle, e.g. media-empty, marker-supply-low"`
 	MakeAndModel string   `json:"make_and_model,omitempty"`
-	QueuedJobs   int      `json:"queued_jobs"`
+	QueuedJobs   *int     `json:"queued_jobs,omitempty" jsonschema:"jobs waiting on the printer; absent for raw printers"`
 	Ink          []inkOut `json:"ink,omitempty" jsonschema:"ink or toner supplies"`
 	PaperLoaded  []string `json:"paper_loaded,omitempty" jsonschema:"paper sizes the printer reports as loaded"`
 	CanDuplex    bool     `json:"can_duplex"`
@@ -45,11 +47,15 @@ type inkOut struct {
 }
 
 func toPrinterOut(p hub.PrinterStatus) printerOut {
-	out := printerOut{ID: p.ID, Name: p.Name, Default: p.Default, Online: p.Online, Error: p.Error, Summary: p.Summary, AdminURL: p.AdminURL}
+	out := printerOut{ID: p.ID, Name: p.Name, Default: p.Default, Online: p.Online, Error: p.Error, Summary: p.Summary, AdminURL: p.AdminURL, Kind: p.Kind, Language: p.Language}
 	if p.Printer == nil {
 		return out
 	}
-	out.State, out.StateReasons, out.MakeAndModel, out.QueuedJobs = p.State, p.StateReasons, p.MakeAndModel, p.QueuedJobs
+	out.State, out.StateReasons, out.MakeAndModel = p.State, p.StateReasons, p.MakeAndModel
+	if p.Kind != "raw" {
+		queued := p.QueuedJobs
+		out.QueuedJobs = &queued
+	}
 	out.PaperLoaded = p.MediaLabels
 	out.NativePDF = p.Supports("application/pdf")
 	for _, sides := range p.Sides {
