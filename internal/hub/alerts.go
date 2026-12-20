@@ -42,7 +42,10 @@ type printerAlerts struct {
 	Offline bool            `json:"offline,omitempty"`
 }
 
-var webhookClient = &http.Client{Timeout: 10 * time.Second}
+var webhookClient = &http.Client{
+	Timeout:       10 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 var alertRetryDelays = []time.Duration{0, time.Second, 2 * time.Second}
 
