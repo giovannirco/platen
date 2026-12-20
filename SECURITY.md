@@ -52,6 +52,10 @@ Give that user these permissions (Paperless: Users & Groups, or the user's group
 
 Without the view permission on tasks, the upload still succeeds, but Platen cannot confirm the import and says so. Paperless's own object permissions also apply: Platen only finds and prints the documents this user may view.
 
+## Alerts
+
+`alerts.webhook_url` is the one outbound connection Platen makes on its own. It usually carries a secret (an ntfy topic, a Home Assistant webhook id): Platen never shows it in the API or in error messages and logs only its host. Keep the configuration file private, use a long, unguessable topic or id, and prefer HTTPS when the webhook is outside your network. The webhook may point into your private network (Home Assistant usually lives there); it is not subject to `fetch.allow_private_networks`, which only governs documents fetched for printing.
+
 ## Supply chain
 
 Continuous integration runs `govulncheck` and fails on findings. Release images are pushed with build provenance (`mode=max`) and an SBOM, and signed with keyless cosign. GitHub Actions are pinned to commit SHAs. The Go build image and the distroless base image are pinned by digest. Binary releases still include `checksums.txt`.
