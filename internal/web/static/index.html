@@ -258,7 +258,12 @@
           </div>
           <p class="note" id="copy-sides-note" hidden></p>
           <div class="actions after" id="scan-after" hidden>
-            <a class="btn" id="btn-download" href="#" download data-i18n="scan.savePdf">Save PDF</a>
+            <select id="scan-format" aria-label="Format" data-i18n-aria-label="scan.format">
+              <option value="pdf">PDF</option>
+              <option value="jpeg">JPEG</option>
+              <option value="png">PNG</option>
+            </select>
+            <a class="btn" id="btn-download" href="#" download data-i18n="scan.save">Save</a>
             <button class="btn" id="btn-file" type="button" data-i18n="scan.sendPaperless">Send to Paperless</button>
             <button class="btn" id="btn-copy" type="button" data-i18n="scan.printCopy">Print a copy</button>
             <button class="btn ghost" id="btn-newscan" type="button" data-i18n="scan.startOver">Start over</button>
