@@ -3,7 +3,10 @@ package api_test
 import (
 	"bufio"
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -22,11 +25,12 @@ import (
 const token = "a-long-enough-test-token"
 
 type fixture struct {
-	srv     *httptest.Server
-	cfg     *config.Config
-	printer *testutil.Printer
-	scanner *testutil.Scanner
-	token   string
+	srv       *httptest.Server
+	cfg       *config.Config
+	printer   *testutil.Printer
+	scanner   *testutil.Scanner
+	paperless *testutil.Paperless
+	token     string
 }
 
 func newFixture(t *testing.T, withAuth bool) *fixture {
@@ -44,6 +48,7 @@ func newFixtureWith(t *testing.T, tweak func(*config.Config)) *fixture {
 	t.Helper()
 	f := &fixture{printer: testutil.NewRasterPrinter(t), scanner: testutil.NewScanner(t)}
 	pl := testutil.NewPaperless(t)
+	f.paperless = pl
 	cfg := config.Default()
 	cfg.Server.DataDir = t.TempDir()
 	cfg.Limits.ConfirmAboveSheets = 1
@@ -635,5 +640,76 @@ func TestAdjustScanPage(t *testing.T) {
 	}
 	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/pages/pg_nope/adjust", map[string]any{"rotate": 90}); status != 404 {
 		t.Errorf("unknown page: %d", status)
+	}
+}
+
+func TestLoginRefusesAnOversizedBody(t *testing.T) {
+	f := newFixture(t, true)
+	body := `{"token":"` + strings.Repeat("a", 1<<20) + `"}`
+	resp, err := http.Post(f.srv.URL+"/api/v1/login", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a 1 MB login body: %d, want 413", resp.StatusCode)
+	}
+}
+
+func TestOpenModeRefusesRequestsThroughAProxy(t *testing.T) {
+	f := newFixture(t, false)
+	for _, header := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP"} {
+		if status, out := f.do(t, "GET", "/api/v1/info", nil, header, "203.0.113.7"); status != http.StatusForbidden {
+			t.Errorf("open mode with %s: %d %v, want 403", header, status, out)
+		}
+	}
+	if status, _ := f.do(t, "GET", "/api/v1/info", nil); status != http.StatusOK {
+		t.Errorf("open mode without a proxy: %d", status)
+	}
+}
+
+func TestProbesShareARecentCheck(t *testing.T) {
+	f := newFixture(t, true)
+	get := func(path string) {
+		resp, err := http.Get(f.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	get("/metrics")
+	before := f.paperless.Requests()
+	for range 5 {
+		get("/metrics")
+		get("/readyz")
+	}
+	if n := f.paperless.Requests() - before; n != 0 {
+		t.Errorf("10 probes within seconds made %d more Paperless requests, want 0", n)
+	}
+}
+
+func TestSessionCookiesExpireOnTheServer(t *testing.T) {
+	const secret = "a-state-secret-for-the-test-0123456789"
+	f := newFixtureWith(t, func(cfg *config.Config) {
+		cfg.Auth.Tokens = []string{token}
+		cfg.Server.StateSecret = secret
+	})
+	session := func(issued time.Time) int {
+		mac := hmac.New(sha256.New, []byte(secret))
+		fmt.Fprintf(mac, "platen-session-v2\x00%d\x00%s", issued.Unix(), token)
+		req, _ := http.NewRequest(http.MethodGet, f.srv.URL+"/api/v1/info", nil)
+		req.AddCookie(&http.Cookie{Name: "platen_token", Value: fmt.Sprintf("%d.%x", issued.Unix(), mac.Sum(nil))})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if status := session(time.Now().Add(-time.Hour)); status != http.StatusOK {
+		t.Errorf("a session from an hour ago: %d, want 200", status)
+	}
+	if status := session(time.Now().Add(-181 * 24 * time.Hour)); status != http.StatusUnauthorized {
+		t.Errorf("a session from 181 days ago: %d, want 401", status)
 	}
 }

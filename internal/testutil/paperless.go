@@ -36,6 +36,7 @@ type Paperless struct {
 	docs   []*PaperlessDoc
 	tasks  map[string]int // task id -> document id
 	nextID int
+	hits   int
 	// FailImport makes every uploaded document fail in the background task.
 	FailImport bool
 	// HideTasks answers the tasks endpoint with 403, as Paperless does for a
@@ -97,6 +98,7 @@ func (p *Paperless) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.hits++
 	w.Header().Set("Content-Type", "application/json")
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
 	parts := strings.Split(path, "/")
@@ -197,4 +199,11 @@ func (p *Paperless) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, `{"detail":"Not found."}`, http.StatusNotFound)
 	}
+}
+
+// Requests returns how many authenticated requests the instance has served.
+func (p *Paperless) Requests() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.hits
 }
