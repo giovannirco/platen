@@ -10,7 +10,12 @@ import (
 )
 
 // Settings describe how a page is adjusted. The zero value leaves it as scanned.
+// The steps run in this order on the scanned page: crop, rotate, then the
+// tone corrections.
 type Settings struct {
+	// Crop keeps a part of the page, given in fractions of the scanned page
+	// before any rotation. The zero value keeps the whole page.
+	Crop Rect `json:"crop,omitzero"`
 	// Rotate turns the page clockwise by 0, 90, 180 or 270 degrees.
 	Rotate int `json:"rotate,omitempty"`
 	// AutoLevels stretches the darkest and lightest tones to black and white,
@@ -37,6 +42,9 @@ func (s Settings) Validate() error {
 	if s.Contrast < -100 || s.Contrast > 100 {
 		return fmt.Errorf("contrast must be between -100 and 100, not %d", s.Contrast)
 	}
+	if s.Crop != (Rect{}) {
+		return s.Crop.validate()
+	}
 	return nil
 }
 
@@ -46,6 +54,9 @@ func (s Settings) Validate() error {
 func Apply(img image.Image, s Settings) image.Image {
 	if s.IsZero() {
 		return img
+	}
+	if s.Crop != (Rect{}) {
+		img = subImage(img, s.Crop.in(img.Bounds()))
 	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
