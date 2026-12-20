@@ -10,12 +10,15 @@ import (
 )
 
 // Settings describe how a page is adjusted. The zero value leaves it as scanned.
-// The steps run in this order on the scanned page: crop, rotate, then the
-// tone corrections.
+// The steps run in this order on the scanned page: crop, trim, rotate, then
+// the tone corrections.
 type Settings struct {
 	// Crop keeps a part of the page, given in fractions of the scanned page
 	// before any rotation. The zero value keeps the whole page.
 	Crop Rect `json:"crop,omitzero"`
+	// Trim finds the document on the scanner background and cuts the margin
+	// around it. A page without a clear border is left as it is.
+	Trim bool `json:"trim,omitempty"`
 	// Rotate turns the page clockwise by 0, 90, 180 or 270 degrees.
 	Rotate int `json:"rotate,omitempty"`
 	// AutoLevels stretches the darkest and lightest tones to black and white,
@@ -57,6 +60,9 @@ func Apply(img image.Image, s Settings) image.Image {
 	}
 	if s.Crop != (Rect{}) {
 		img = subImage(img, s.Crop.in(img.Bounds()))
+	}
+	if s.Trim {
+		img = subImage(img, trimBounds(img))
 	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
