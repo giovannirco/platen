@@ -209,6 +209,12 @@
                 <button type="button" data-v="two" data-i18n="scan.sides.two">Both</button>
               </div>
             </div>
+            <div class="field" id="scan-blank-wrap" hidden><span data-i18n="scan.blank">Blank pages</span>
+              <div class="seg" id="scan-blank" title="Skip blank pages: leave out pages with almost nothing on them" data-i18n-title="scan.blank.title">
+                <button type="button" data-v="keep" aria-pressed="true" data-i18n="scan.blank.keep">Keep</button>
+                <button type="button" data-v="skip" data-i18n="scan.blank.skip">Skip</button>
+              </div>
+            </div>
             <div class="field"><span data-i18n="scan.color">Colour</span>
               <div class="seg" id="scan-color">
                 <button type="button" data-v="color" aria-pressed="true" data-i18n="scan.color.color">Colour</button>
@@ -245,6 +251,7 @@
             <button class="btn" id="btn-copy" type="button" data-i18n="scan.printCopy">Print a copy</button>
             <button class="btn ghost" id="btn-newscan" type="button" data-i18n="scan.startOver">Start over</button>
           </div>
+          <p class="note" id="scan-skipped" hidden></p>
           <p class="note" id="scan-note" hidden></p>
         </div>
       </div>

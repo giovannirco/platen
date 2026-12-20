@@ -479,6 +479,7 @@ const getScanColor = seg($('#scan-color'));
 const getScanDpi = seg($('#scan-dpi'));
 const getScanSource = seg($('#scan-source'), () => renderScanSource());
 const getScanSides = seg($('#scan-sides'), () => renderScanSource());
+const getScanBlank = seg($('#scan-blank'));
 
 // scanSource is where the scanner takes the paper from: the choice when it
 // has both a glass and a feeder, otherwise the one it has.
@@ -493,6 +494,7 @@ function renderScanSource() {
   if (sources.length > 1 && !sources.includes(getScanSource())) setSeg($('#scan-source'), sources[0]);
   $('#scan-source-wrap').hidden = sources.length < 2;
   $('#scan-sides-wrap').hidden = !(scanSource() === 'feeder' && s?.feeder_duplex);
+  $('#scan-blank-wrap').hidden = scanSource() !== 'feeder';
   renderScanDpi();
 }
 
@@ -705,6 +707,7 @@ function applyScanSettings(sc, { title = true } = {}) {
   setSeg($('#scan-color'), sc.color);
   if (sc.source) setSeg($('#scan-source'), sc.source);
   setSeg($('#scan-sides'), sc.duplex ? 'two' : 'one');
+  setSeg($('#scan-blank'), sc.skip_blank ? 'skip' : 'keep');
   renderScanSource();
   const paper = $('#scan-paper');
   if (sc.paper && ![...paper.options].some((o) => o.value === sc.paper)) paper.append(h('option', { value: sc.paper }, `${sc.paper} mm`));
@@ -732,7 +735,10 @@ function renderScan() {
   $('#btn-download').href = sc ? `/api/v1/scans/${sc.id}/document` : '#';
   $('#btn-file').hidden = !state.info?.paperless;
   $('#btn-copy').hidden = state.printers.length === 0;
-  for (const el of [...$$('#scan-color button'), ...$$('#scan-dpi button'), ...$$('#scan-source button'), ...$$('#scan-sides button'), $('#scan-paper')]) el.disabled = pages.length > 0;
+  for (const el of [...$$('#scan-color button'), ...$$('#scan-dpi button'), ...$$('#scan-source button'), ...$$('#scan-sides button'), ...$$('#scan-blank button'), $('#scan-paper')]) el.disabled = pages.length > 0;
+  const skipped = $('#scan-skipped');
+  skipped.hidden = !sc?.skipped_blank;
+  if (sc?.skipped_blank) skipped.textContent = sc.skipped_blank === 1 ? t('scan.skipped.one') : t('scan.skipped.many', { n: sc.skipped_blank });
   const note = $('#scan-note');
   const filed = sc?.paperless;
   note.hidden = !filed;
@@ -748,7 +754,7 @@ async function doScan(button) {
     try {
       if (!state.scan) {
         state.scan = await api('POST', '/scans', {
-          scanner: $('#scan-scanner').value || '', source: scanSource(), duplex: !$('#scan-sides-wrap').hidden && getScanSides() === 'two', color: getScanColor(), resolution: Number(getScanDpi()), paper: $('#scan-paper').value, title: $('#scan-title').value.trim(),
+          scanner: $('#scan-scanner').value || '', source: scanSource(), duplex: !$('#scan-sides-wrap').hidden && getScanSides() === 'two', skip_blank: !$('#scan-blank-wrap').hidden && getScanBlank() === 'skip', color: getScanColor(), resolution: Number(getScanDpi()), paper: $('#scan-paper').value, title: $('#scan-title').value.trim(),
         });
       } else {
         state.scan = await api('POST', `/scans/${state.scan.id}/pages`);
