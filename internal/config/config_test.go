@@ -232,7 +232,7 @@ func TestLoadRejectsBadAlerts(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want an error mentioning %q", name, err, tc.want)
 		}
-		if err != nil && strings.Contains(err.Error(), "ntfy.sh/x") {
+		if err != nil && (strings.Contains(err.Error(), "example.com/x") || strings.Contains(err.Error(), "///x")) {
 			t.Errorf("%s: the error shows the webhook address, which is a secret: %v", name, err)
 		}
 	}
