@@ -45,6 +45,8 @@ Three things were missing at my house:
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
 - Crop a page (drag a rectangle in the page view), trim the scanner background around it, straighten a crooked page, rotate it and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
 - Photocopy: scan, then print.
+- Two-sided copy: a two-sided feeder scan prints front and back on each sheet when the printer prints both sides. Platen counts the blank pages it leaves out but not where they were, so a scan with skipped blank pages or an odd number of pages is copied one-sided, and the copy view says why.
+- ID card copy: scan the front of a card on the glass, turn it over, scan the back, and both sides print on one sheet at actual size, one above the other. Place the card in the top-left corner of the glass: Platen trims the background around the card and, when it can't find the card, takes the card-sized area (85.6 × 54 mm) in that corner. In the API, `layout: "id-card"` in the print request of a two-page scan.
 
 **Paperless-ngx**
 
