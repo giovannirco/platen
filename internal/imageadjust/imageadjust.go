@@ -1,6 +1,6 @@
-// Package imageadjust rotates scanned pages and corrects their tone: auto
-// levels, brightness and contrast. It works on any scanner, whatever options
-// the scanner itself offers.
+// Package imageadjust crops, trims, straightens and rotates scanned pages and
+// corrects their tone: auto levels, brightness and contrast. It works on any
+// scanner, whatever options the scanner itself offers.
 package imageadjust
 
 import (
@@ -10,8 +10,8 @@ import (
 )
 
 // Settings describe how a page is adjusted. The zero value leaves it as scanned.
-// The steps run in this order on the scanned page: crop, trim, rotate, then
-// the tone corrections.
+// The steps run in this order on the scanned page: crop, trim, deskew,
+// rotate, then the tone corrections.
 type Settings struct {
 	// Crop keeps a part of the page, given in fractions of the scanned page
 	// before any rotation. The zero value keeps the whole page.
@@ -19,6 +19,9 @@ type Settings struct {
 	// Trim finds the document on the scanner background and cuts the margin
 	// around it. A page without a clear border is left as it is.
 	Trim bool `json:"trim,omitempty"`
+	// Deskew measures how far the text lines are turned, up to 15 degrees,
+	// and straightens the page.
+	Deskew bool `json:"deskew,omitempty"`
 	// Rotate turns the page clockwise by 0, 90, 180 or 270 degrees.
 	Rotate int `json:"rotate,omitempty"`
 	// AutoLevels stretches the darkest and lightest tones to black and white,
@@ -52,8 +55,9 @@ func (s Settings) Validate() error {
 }
 
 // Apply returns the adjusted image. A gray image stays gray. With zero
-// settings the image is returned as it is. The result is written in one pass
-// from img, so adjusting a page costs one more image of its size.
+// settings the image is returned as it is. Cropping and trimming copy
+// nothing and the result is written in one pass, so adjusting a page costs
+// one more image of its size; straightening a colour page costs two more.
 func Apply(img image.Image, s Settings) image.Image {
 	if s.IsZero() {
 		return img
@@ -63,6 +67,9 @@ func Apply(img image.Image, s Settings) image.Image {
 	}
 	if s.Trim {
 		img = subImage(img, trimBounds(img))
+	}
+	if s.Deskew {
+		img = deskew(img)
 	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -92,6 +99,17 @@ func Apply(img image.Image, s Settings) image.Image {
 				nx, ny := rotatePoint(x, y, w, h, s.Rotate)
 				i := ny*dst.Stride + nx*4
 				dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = table[r], table[g], table[bl], 0xFF
+			}
+		}
+		return dst
+	case *image.RGBA:
+		dst := image.NewRGBA(out)
+		for y := 0; y < h; y++ {
+			row := src.Pix[src.PixOffset(b.Min.X, b.Min.Y+y):]
+			for x := 0; x < w; x++ {
+				nx, ny := rotatePoint(x, y, w, h, s.Rotate)
+				i := ny*dst.Stride + nx*4
+				dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = table[row[4*x]], table[row[4*x+1]], table[row[4*x+2]], row[4*x+3]
 			}
 		}
 		return dst

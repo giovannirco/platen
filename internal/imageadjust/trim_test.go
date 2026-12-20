@@ -12,10 +12,10 @@ import (
 func textBars(img *image.Gray, page image.Rectangle) {
 	for y := page.Min.Y + 40; y+8 < page.Max.Y-40; y += 24 {
 		for x := page.Min.X + 30; x < page.Max.X-30; x++ {
-			if (x/37)%5 == 4 {
+			if (x/23)%4 == 3 {
 				continue
 			}
-			for dy := 0; dy < 8; dy++ {
+			for dy := 0; dy < 5; dy++ {
 				img.Pix[(y+dy)*img.Stride+x] = 30
 			}
 		}
