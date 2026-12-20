@@ -30,8 +30,6 @@ type Options struct {
 	DPI int
 	// Duplex prints on both sides; Tumble binds on the short edge.
 	Duplex, Tumble bool
-	// Copies is how many times the printer prints the job, 1 to 999.
-	Copies int
 }
 
 // Writer writes one PCL job.
@@ -49,9 +47,6 @@ func NewWriter(w io.Writer, opts Options) (*Writer, error) {
 	if !resolutions[opts.DPI] {
 		return nil, fmt.Errorf("pcl: %d dpi is not a PCL raster resolution (75, 100, 150, 200, 300 or 600)", opts.DPI)
 	}
-	if opts.Copies < 1 || opts.Copies > 999 {
-		return nil, fmt.Errorf("pcl: %d copies: PCL prints 1 to 999", opts.Copies)
-	}
 	sides := 0
 	if opts.Duplex {
 		sides = 1
@@ -60,7 +55,7 @@ func NewWriter(w io.Writer, opts Options) (*Writer, error) {
 		}
 	}
 	pw := &Writer{w: bufio.NewWriterSize(w, 64<<10)}
-	fmt.Fprintf(pw.w, "\x1bE\x1b&l%dX\x1b&l%dA\x1b&l0O\x1b&l%dS\x1b&l0E\x1b*t%dR", opts.Copies, size, sides, opts.DPI)
+	fmt.Fprintf(pw.w, "\x1bE\x1b&l%dA\x1b&l0O\x1b&l%dS\x1b&l0E\x1b*t%dR", size, sides, opts.DPI)
 	return pw, nil
 }
 

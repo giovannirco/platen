@@ -23,8 +23,6 @@ type Options struct {
 	PageSize [2]int
 	// Duplex prints on both sides; Tumble binds on the short edge.
 	Duplex, Tumble bool
-	// Copies is how many times the printer prints the job.
-	Copies int
 }
 
 // Writer writes one PostScript job.
@@ -41,9 +39,6 @@ func NewWriter(w io.Writer, opts Options) (*Writer, error) {
 	if opts.PageSize[0] <= 0 || opts.PageSize[1] <= 0 {
 		return nil, fmt.Errorf("postscript: page size %v is not a size in points", opts.PageSize)
 	}
-	if opts.Copies < 1 {
-		return nil, fmt.Errorf("postscript: %d copies", opts.Copies)
-	}
 	pw := &Writer{w: bufio.NewWriterSize(w, 64<<10), opts: opts}
 	width, height := opts.PageSize[0], opts.PageSize[1]
 	fmt.Fprintf(pw.w, "%%!PS-Adobe-3.0\n%%%%Creator: Platen\n%%%%LanguageLevel: 2\n%%%%BoundingBox: 0 0 %d %d\n%%%%Pages: (atend)\n%%%%EndComments\n", width, height)
@@ -51,7 +46,7 @@ func NewWriter(w io.Writer, opts Options) (*Writer, error) {
 	if opts.Duplex {
 		fmt.Fprintf(pw.w, " /Duplex true /Tumble %t", opts.Tumble)
 	}
-	fmt.Fprintf(pw.w, " /NumCopies %d >> setpagedevice\n%%%%EndSetup\n", opts.Copies)
+	fmt.Fprintf(pw.w, " >> setpagedevice\n%%%%EndSetup\n")
 	return pw, nil
 }
 
