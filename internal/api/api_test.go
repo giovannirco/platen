@@ -775,3 +775,38 @@ func TestScannerListsTheResolutionsOfEachSource(t *testing.T) {
 		t.Errorf("the OpenAPI Scanner schema lacks sources_detail: %v", spec.Components.Schemas["Scanner"])
 	}
 }
+
+func TestScanSkipsBlankPages(t *testing.T) {
+	f := newFixture(t, false)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 3
+	f.scanner.BlankPages = []int{2}
+	status, sc := f.do(t, "POST", "/api/v1/scans", map[string]any{"resolution": 75, "skip_blank": true})
+	if status != 201 || len(sc["pages"].([]any)) != 2 || sc["skipped_blank"] != float64(1) || sc["skip_blank"] != true {
+		t.Fatalf("start scan: %d %v", status, sc)
+	}
+	f.scanner.BlankPages = []int{1, 2, 3}
+	status, out := f.do(t, "POST", "/api/v1/scans", map[string]any{"resolution": 75, "skip_blank": true})
+	if status != 502 || !strings.Contains(fmt.Sprint(out["error"]), "blank") {
+		t.Errorf("only blank pages: %d %v", status, out)
+	}
+	resp, err := http.Get(f.srv.URL + "/api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var spec struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&spec); err != nil {
+		t.Fatal(err)
+	}
+	schemas := spec.Components.Schemas
+	if schemas["ScanRequest"].Properties["skip_blank"] == nil || schemas["Scan"].Properties["skipped_blank"] == nil || schemas["Scan"].Properties["skip_blank"] == nil {
+		t.Errorf("the OpenAPI schemas lack skip_blank or skipped_blank: %v / %v", schemas["ScanRequest"], schemas["Scan"])
+	}
+}
