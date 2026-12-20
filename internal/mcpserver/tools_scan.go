@@ -26,6 +26,7 @@ type scanIn struct {
 	SkipBlank       bool                  `json:"skip_blank,omitempty" jsonschema:"leave out nearly empty pages, such as the blank backs of one-sided sheets in a two-sided feeder scan; it errs on keeping pages, but a page with only a tiny mark such as a page number may be skipped; the result says how many were skipped"`
 	AskForMorePages bool                  `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
 	Adjust          *imageadjust.Settings `json:"adjust,omitempty" jsonschema:"crop, trim, straighten, rotate or correct every page as it is scanned; same fields as adjust_scan_page"`
+	Format          string                `json:"format,omitempty" jsonschema:"format of the document the result links to: pdf (default), jpeg or png; as pictures, the resource gives one picture per page and the download a ZIP when there is more than one page"`
 }
 
 type adjustIn struct {
@@ -62,8 +63,8 @@ type scanOut struct {
 	DPI          int       `json:"dpi"`
 	Color        string    `json:"color"`
 	SkippedBlank int       `json:"skipped_blank,omitempty" jsonschema:"how many blank pages were left out"`
-	DocumentURL  string    `json:"document_url" jsonschema:"address where a person can download the PDF"`
-	Resource     string    `json:"resource" jsonschema:"MCP resource URI of the PDF"`
+	DocumentURL  string    `json:"document_url" jsonschema:"address where a person can download the document"`
+	Resource     string    `json:"resource" jsonschema:"MCP resource URI of the document"`
 	Paperless    *filedOut `json:"paperless,omitempty"`
 	Message      string    `json:"message"`
 }
@@ -71,9 +72,9 @@ type scanOut struct {
 func (s *server) scanOutput(sc *store.Scan, message string) *scanOut {
 	out := &scanOut{
 		ScanID: sc.ID, Title: sc.Title, Scanner: sc.Scanner, PageCount: len(sc.Pages), DPI: sc.DPI, Color: sc.Color, SkippedBlank: sc.SkippedBlank,
-		DocumentURL: s.baseURL + "/api/v1/scans/" + sc.ID + "/document", Resource: "platen://scans/" + sc.ID + "/document",
 		Pages: []pageOut{}, Message: message,
 	}
+	out.DocumentURL, out.Resource = s.documentLinks(sc.ID, "")
 	for i, p := range sc.Pages {
 		out.Pages = append(out.Pages, pageOut{Number: i + 1, Width: p.Width, Height: p.Height})
 	}
@@ -83,9 +84,19 @@ func (s *server) scanOutput(sc *store.Scan, message string) *scanOut {
 	return out
 }
 
+// documentLinks returns the download address and the resource URI of the
+// document of a scan in a format; the PDF needs no format.
+func (s *server) documentLinks(id, format string) (string, string) {
+	query := ""
+	if format != "" && format != "pdf" {
+		query = "?format=" + format
+	}
+	return s.baseURL + "/api/v1/scans/" + id + "/document" + query, "platen://scans/" + id + "/document" + query
+}
+
 // scanResult builds the tool result for a scan: a sentence, pictures of the new
-// pages for the model to read, a link to the PDF, and the structured summary.
-func (s *server) scanResult(sc *store.Scan, firstNew int) (*mcp.CallToolResult, *scanOut, error) {
+// pages for the model to read, a link to the document, and the structured summary.
+func (s *server) scanResult(sc *store.Scan, firstNew int, format string) (*mcp.CallToolResult, *scanOut, error) {
 	added := len(sc.Pages) - firstNew
 	msg := fmt.Sprintf("Scanned %d page(s) into scan %s (%s, %d dpi). The document now has %d page(s).", added, sc.ID, sc.Color, sc.DPI, len(sc.Pages))
 	if sc.SkippedBlank > 0 {
@@ -104,10 +115,20 @@ func (s *server) scanResult(sc *store.Scan, firstNew int) (*mcp.CallToolResult, 
 			content = append(content, &mcp.ImageContent{Data: data, MIMEType: "image/jpeg"})
 		}
 	}
-	content = append(content, &mcp.ResourceLink{
-		URI: "platen://scans/" + sc.ID + "/document", Name: hub.ScanFilename(sc), Title: "Scanned document (PDF)", MIMEType: "application/pdf",
-	})
-	return &mcp.CallToolResult{Content: content}, s.scanOutput(sc, msg), nil
+	out := s.scanOutput(sc, msg)
+	link := &mcp.ResourceLink{Name: hub.ScanFilename(sc), Title: "Scanned document (PDF)", MIMEType: "application/pdf"}
+	if format != "" && format != "pdf" {
+		imgs, err := s.hub.ScanImages(sc.ID, format)
+		if err != nil {
+			return nil, nil, err
+		}
+		imgs.Close()
+		link.Name, link.Title, link.MIMEType = imgs.Filename, "Scanned pages ("+strings.ToUpper(format)+")", imgs.PageType
+	}
+	out.DocumentURL, link.URI = s.documentLinks(sc.ID, format)
+	out.Resource = link.URI
+	content = append(content, link)
+	return &mcp.CallToolResult{Content: content}, out, nil
 }
 
 func (s *server) scanDocument(ctx context.Context, req *mcp.CallToolRequest, in scanIn) (*mcp.CallToolResult, *scanOut, error) {
@@ -171,7 +192,7 @@ func (s *server) scanDocument(ctx context.Context, req *mcp.CallToolRequest, in 
 			RequestState: s.sign(key, fmt.Sprintf("%s|%d", sc.ID, firstNew)),
 		}, nil, nil
 	}
-	return s.scanResult(sc, firstNew)
+	return s.scanResult(sc, firstNew, in.Format)
 }
 
 func (s *server) adjustScanPage(_ context.Context, _ *mcp.CallToolRequest, in adjustIn) (*mcp.CallToolResult, *scanOut, error) {
@@ -256,6 +277,7 @@ func (s *server) addScanTools(srv *mcp.Server) {
 	}
 	scanSchema.Properties["source"].Enum = []any{"flatbed", "feeder"}
 	scanSchema.Properties["color"].Enum = []any{"color", "gray"}
+	scanSchema.Properties["format"].Enum = []any{"pdf", "jpeg", "png"}
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:  "scan_document",

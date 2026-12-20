@@ -1,13 +1,18 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/giovannirco/platen/internal/hub"
 )
 
 func (s *server) addResources(srv *mcp.Server) {
@@ -29,12 +34,19 @@ func (s *server) addResources(srv *mcp.Server) {
 	}
 
 	srv.AddResourceTemplate(&mcp.ResourceTemplate{
-		URITemplate: "platen://scans/{scan_id}/document", Name: "scan-document", Title: "Scanned document",
-		Description: "The PDF of a scan made with scan_document", MIMEType: "application/pdf",
+		URITemplate: "platen://scans/{scan_id}/document{?format}", Name: "scan-document", Title: "Scanned document",
+		Description: "The PDF of a scan made with scan_document; with format=jpeg or format=png, one picture per page instead", MIMEType: "application/pdf",
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		id, rest, ok := strings.Cut(strings.TrimPrefix(req.Params.URI, "platen://scans/"), "/")
-		if !ok || rest != "document" {
+		u, err := url.Parse(req.Params.URI)
+		if err != nil {
 			return nil, mcp.ResourceNotFoundError(req.Params.URI)
+		}
+		id, rest, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+		if !ok || rest != "document" || u.Host != "scans" {
+			return nil, mcp.ResourceNotFoundError(req.Params.URI)
+		}
+		if format := u.Query().Get("format"); format != "" && format != "pdf" {
+			return s.scanPictures(req.Params.URI, id, format)
 		}
 		sc, err := s.hub.FinishScan(id, "")
 		if err != nil {
@@ -121,4 +133,25 @@ Before printing:
 4. Tell me when the job is done, or what went wrong.`}}},
 		}, nil
 	})
+}
+
+// scanPictures reads a scan as one picture per page.
+func (s *server) scanPictures(uri, id, format string) (*mcp.ReadResourceResult, error) {
+	imgs, err := s.hub.ScanImages(id, format)
+	if errors.Is(err, hub.ErrNotFound) {
+		return nil, mcp.ResourceNotFoundError(uri)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer imgs.Close()
+	res := &mcp.ReadResourceResult{}
+	for i := range imgs.Pages {
+		var buf bytes.Buffer
+		if err := imgs.WritePage(&buf, i); err != nil {
+			return nil, err
+		}
+		res.Contents = append(res.Contents, &mcp.ResourceContents{URI: uri, MIMEType: imgs.PageType, Blob: buf.Bytes()})
+	}
+	return res, nil
 }
