@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -186,6 +187,9 @@ type PrinterStatus struct {
 	*ipp.Printer
 	// MediaLabels gives short names for the paper sizes the printer reports as loaded.
 	MediaLabels []string `json:"media_labels,omitempty"`
+	// AdminURL is the printer's own web page (its printer-more-info), where
+	// cleaning and alignment are started. It is set only for http(s) links.
+	AdminURL string `json:"admin_url,omitempty"`
 }
 
 func (h *Hub) printer(id string) (*printerDev, error) {
@@ -266,6 +270,9 @@ func (h *Hub) printerStatus(ctx context.Context, p *printerDev, maxAge time.Dura
 		if media, ok := ipp.ParseMedia(m); ok {
 			st.MediaLabels = append(st.MediaLabels, media.Label())
 		}
+	}
+	if u, err := url.Parse(attrs.MoreInfoURL); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+		st.AdminURL = u.String()
 	}
 	st.Summary = summarize(p.cfg.Name, attrs)
 	return st

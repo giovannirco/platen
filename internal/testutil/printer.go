@@ -37,6 +37,9 @@ type Printer struct {
 	NotAccepting bool
 	// Busy rejects Print-Job even when the printer advertises accepting jobs.
 	Busy bool
+	// MoreInfo is the printer-more-info attribute, left out when empty. Set it
+	// before the first request.
+	MoreInfo string
 	// PageRanges is the page-ranges-supported attribute.
 	PageRanges bool
 	// Pending keeps new jobs waiting in the queue until they are canceled.
@@ -262,6 +265,9 @@ func (p *Printer) printerAttributes(resp *goipp.Message) {
 	a.Add(attr("printer-name", goipp.TagName, goipp.String("Test printer")))
 	a.Add(attr("printer-info", goipp.TagText, goipp.String("Test printer")))
 	a.Add(attr("printer-make-and-model", goipp.TagText, goipp.String("Platen Test Inkjet")))
+	if p.MoreInfo != "" {
+		a.Add(attr("printer-more-info", goipp.TagURI, goipp.String(p.MoreInfo)))
+	}
 	a.Add(attr("printer-state", goipp.TagEnum, goipp.Integer(3)))
 	a.Add(attr("printer-state-reasons", goipp.TagKeyword, goipp.String("none")))
 	a.Add(attr("printer-is-accepting-jobs", goipp.TagBoolean, goipp.Boolean(!p.NotAccepting)))
