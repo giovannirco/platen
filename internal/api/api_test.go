@@ -723,3 +723,33 @@ func TestSessionCookiesExpireOnTheServer(t *testing.T) {
 		t.Errorf("a session from 181 days ago: %d, want 401", status)
 	}
 }
+
+func TestScannerListsTheResolutionsOfEachSource(t *testing.T) {
+	f := newFixture(t, false)
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederResolutions = []int{150, 200, 300}
+	status, out := f.do(t, "GET", "/api/v1/scanners/flatbed", nil)
+	detail, _ := out["sources_detail"].(map[string]any)
+	feeder, _ := detail["feeder"].(map[string]any)
+	if status != 200 || detail["flatbed"] == nil || detail["feeder_duplex"] == nil || fmt.Sprint(feeder["resolutions"]) != "[150 200 300]" {
+		t.Fatalf("scanner: %d %v", status, out)
+	}
+	resp, err := http.Get(f.srv.URL + "/api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var spec struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec.Components.Schemas["Scanner"].Properties["sources_detail"] == nil {
+		t.Errorf("the OpenAPI Scanner schema lacks sources_detail: %v", spec.Components.Schemas["Scanner"])
+	}
+}
