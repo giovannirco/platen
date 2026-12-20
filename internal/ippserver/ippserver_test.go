@@ -634,3 +634,60 @@ func TestOversizedAttributesAreRefused(t *testing.T) {
 		t.Errorf("an IPP message of %d KB: HTTP %d", len(body)>>10, resp.StatusCode)
 	}
 }
+
+func TestRawPrinter(t *testing.T) {
+	raw := testutil.NewRawPrinter(t)
+	f := newFixture(t, func(cfg *config.Config) {
+		cfg.Printers = append(cfg.Printers, config.Printer{ID: "office", Name: "Office laser",
+			Raw: &config.RawPrinter{Address: raw.Addr(), Language: config.LanguagePCL, Paper: "letter", Duplex: true}})
+	})
+	m := f.send(t, "office", f.request(goipp.OpGetPrinterAttributes, "office"), nil)
+	a := m.Printer
+	checks := map[string]string{
+		"printer-name":               "Office laser",
+		"printer-state":              "3",
+		"printer-is-accepting-jobs":  "true",
+		"media-default":              "na_letter_8.5x11in",
+		"media-supported":            "na_letter_8.5x11in",
+		"sides-supported":            "one-sided two-sided-long-edge two-sided-short-edge",
+		"print-color-mode-supported": "monochrome",
+		"color-supported":            "false",
+	}
+	for name, want := range checks {
+		if got := strings.Join(strs(a, name), " "); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+
+	req := f.request(goipp.OpPrintJob, "office")
+	req.Operation.Add(goipp.MakeAttr("document-format", goipp.TagMimeType, goipp.String("image/pwg-raster")))
+	if m := f.send(t, "office", req, testRaster(t, 1)); status(m) != goipp.StatusOk {
+		t.Fatalf("Print-Job: %s %s", status(m), statusMessage(m))
+	}
+	if job := raw.WaitJob(t); !bytes.HasPrefix(job, []byte("\x1bE")) {
+		t.Errorf("the raw printer got no PCL job: %q", job[:min(len(job), 16)])
+	}
+
+	if m := f.send(t, "office", f.request(goipp.OpIdentifyPrinter, "office"), nil); status(m) != goipp.StatusErrorNotPossible {
+		t.Errorf("Identify-Printer on a raw printer: %s", status(m))
+	}
+}
+
+func TestReceiptPrinter(t *testing.T) {
+	raw := testutil.NewRawPrinter(t)
+	f := newFixture(t, func(cfg *config.Config) {
+		cfg.Printers = append(cfg.Printers, config.Printer{ID: "till", Name: "Till",
+			Raw: &config.RawPrinter{Address: raw.Addr(), Language: config.LanguageESCPOS, WidthMM: 72}})
+	})
+	req := f.request(goipp.OpPrintJob, "till")
+	size := goipp.MakeAttrCollection("media-size",
+		goipp.MakeAttr("x-dimension", goipp.TagInteger, goipp.Integer(21000)),
+		goipp.MakeAttr("y-dimension", goipp.TagInteger, goipp.Integer(29700)))
+	req.Job.Add(goipp.MakeAttrCollection("media-col", size))
+	if m := f.send(t, "till", req, testRaster(t, 1)); status(m) != goipp.StatusOk {
+		t.Fatalf("Print-Job on a receipt printer: %s %s", status(m), statusMessage(m))
+	}
+	if job := raw.WaitJob(t); !bytes.HasPrefix(job, []byte("\x1b@")) {
+		t.Errorf("the receipt printer got no ESC/POS job: %q", job[:min(len(job), 16)])
+	}
+}

@@ -152,9 +152,9 @@ func (s *Server) addPrinterAttributes(r *request, st hub.PrinterStatus) {
 	}
 	state, reasons, accepting, message := 5, []string{"offline-report"}, false, ""
 	if p := c.printer; p != nil {
-		state, accepting, message = map[string]int{"idle": 3, "processing": 4}[p.State], p.AcceptingJobs, p.StateMessage
+		state, accepting, message = map[string]int{"processing": 4, "stopped": 5}[p.State], p.AcceptingJobs, p.StateMessage
 		if state == 0 {
-			state = 5
+			state = 3
 		}
 		reasons = append([]string(nil), p.StateReasons...)
 		if len(reasons) == 0 {

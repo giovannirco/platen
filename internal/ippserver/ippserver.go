@@ -185,7 +185,9 @@ func (s *Server) handle(ctx context.Context, r *request) error {
 	case goipp.OpCancelJob:
 		return s.cancelJob(ctx, r)
 	case goipp.OpIdentifyPrinter:
-		if err := s.hub.IdentifyPrinter(ctx, r.printer); err != nil {
+		if err := s.hub.IdentifyPrinter(ctx, r.printer); errors.Is(err, hub.ErrInvalid) {
+			return fail(goipp.StatusErrorNotPossible, "%v", err)
+		} else if err != nil {
 			return fail(goipp.StatusErrorDevice, "%v", err)
 		}
 		return nil
@@ -226,6 +228,9 @@ func (s *Server) template(r *request, st hub.PrinterStatus) (hub.PrintRequest, e
 		case "media":
 			pr.Media = v.String()
 		case "media-col":
+			if st.Language == config.LanguageESCPOS {
+				continue
+			}
 			media, err := mediaFromCol(v, st)
 			if err != nil {
 				return pr, err
@@ -244,6 +249,9 @@ func (s *Server) template(r *request, st hub.PrinterStatus) (hub.PrintRequest, e
 		case "print-scaling":
 			pr.Fill = v.String() == "fill"
 		}
+	}
+	if st.Language == config.LanguageESCPOS {
+		pr.Media = ""
 	}
 	return pr, nil
 }
