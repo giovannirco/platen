@@ -87,13 +87,18 @@ func cmdServe(ctx context.Context, args []string) error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
-	var advertised <-chan struct{}
 	if cfg.IPPServer.Advertise {
-		advertised, err = advertise(ctx, h, ln.Addr().(*net.TCPAddr).Port, log)
+		advertiseCtx, stopAdvertising := context.WithCancel(ctx)
+		advertised, err := advertise(advertiseCtx, h, ln.Addr().(*net.TCPAddr).Port, log)
 		if err != nil {
+			stopAdvertising()
 			srv.Close()
 			return err
 		}
+		defer func() {
+			stopAdvertising()
+			<-advertised
+		}()
 	}
 	select {
 	case err := <-errCh:
@@ -105,12 +110,6 @@ func cmdServe(ctx context.Context, args []string) error {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
-	}
-	if advertised != nil {
-		select {
-		case <-advertised:
-		case <-shutdownCtx.Done():
-		}
 	}
 	return nil
 }
