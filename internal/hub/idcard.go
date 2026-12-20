@@ -33,8 +33,7 @@ func idCardPage(front, back image.Image, dpi int, media ipp.Media) (image.Image,
 	if w*h > maxPicturePixels {
 		return nil, invalid("an ID card copy on %s paper at %d dpi is too large to lay out; scan the card at 600 dpi or less", media.Label(), dpi)
 	}
-	frontImg, frontArea := cardArea(front, dpi)
-	backImg, backArea := cardArea(back, dpi)
+	frontArea, backArea := cardArea(front, dpi), cardArea(back, dpi)
 	gap := mmToPixels(idCardGapMM, dpi)
 	stack := frontArea.Dy() + gap + backArea.Dy()
 	if stack > h || max(frontArea.Dx(), backArea.Dx()) > w {
@@ -54,8 +53,8 @@ func idCardPage(front, back image.Image, dpi int, media ipp.Media) (image.Image,
 		x := (w - area.Dx()) / 2
 		draw.Draw(page, image.Rect(x, y, x+area.Dx(), y+area.Dy()), img, area.Min, draw.Src)
 	}
-	place(frontImg, frontArea, top)
-	place(backImg, backArea, top+frontArea.Dy()+gap)
+	place(front, frontArea, top)
+	place(back, backArea, top+frontArea.Dy()+gap)
 	return page, nil
 }
 
@@ -63,15 +62,14 @@ func idCardPage(front, back image.Image, dpi int, media ipp.Media) (image.Image,
 // around it. A page that is no larger than a card is taken as it is. When no
 // card-sized document stands out, the card is taken to lie in the top-left
 // corner of the glass, where the scan starts, and that ID-1 area is used.
-func cardArea(page image.Image, dpi int) (image.Image, image.Rectangle) {
+func cardArea(page image.Image, dpi int) image.Rectangle {
 	limit := mmToPixels(idCardMaxMM, dpi)
-	trimmed := imageadjust.Apply(page, imageadjust.Settings{Trim: true})
-	if b := trimmed.Bounds(); b.Dx() <= limit && b.Dy() <= limit {
-		return trimmed, b
+	if r := imageadjust.TrimBounds(page); r.Dx() <= limit && r.Dy() <= limit {
+		return r
 	}
 	b := page.Bounds()
 	w, h := min(mmToPixels(idCardWidthMM, dpi), b.Dx()), min(mmToPixels(idCardHeightMM, dpi), b.Dy())
-	return page, image.Rect(b.Min.X, b.Min.Y, b.Min.X+w, b.Min.Y+h)
+	return image.Rect(b.Min.X, b.Min.Y, b.Min.X+w, b.Min.Y+h)
 }
 
 // idCardDocument lays out the front and the back of a card, the two pages of
