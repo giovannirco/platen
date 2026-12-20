@@ -52,6 +52,16 @@ type Printer struct {
 	jobs     []*PrintedJob
 	requests int
 	supplies []Supply
+	reasons  []string
+}
+
+// SetStateReasons replaces the printer-state-reasons the printer reports,
+// such as "media-jam-error". None means "none". It may be called while the
+// printer is in use.
+func (p *Printer) SetStateReasons(reasons ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.reasons = append([]string(nil), reasons...)
 }
 
 // Supply is an ink or toner the fake printer reports.
@@ -269,7 +279,13 @@ func (p *Printer) printerAttributes(resp *goipp.Message) {
 		a.Add(attr("printer-more-info", goipp.TagURI, goipp.String(p.MoreInfo)))
 	}
 	a.Add(attr("printer-state", goipp.TagEnum, goipp.Integer(3)))
-	a.Add(attr("printer-state-reasons", goipp.TagKeyword, goipp.String("none")))
+	p.mu.Lock()
+	reasons := append([]string{"none"}, p.reasons...)
+	p.mu.Unlock()
+	if len(reasons) > 1 {
+		reasons = reasons[1:]
+	}
+	a.Add(attr("printer-state-reasons", goipp.TagKeyword, keywords(reasons...)...))
 	a.Add(attr("printer-is-accepting-jobs", goipp.TagBoolean, goipp.Boolean(!p.NotAccepting)))
 	a.Add(attr("queued-job-count", goipp.TagInteger, goipp.Integer(0)))
 	a.Add(attr("document-format-supported", goipp.TagMimeType, keywords(p.Formats...)...))
