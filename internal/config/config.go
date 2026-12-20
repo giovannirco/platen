@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"os"
@@ -29,6 +30,7 @@ type Config struct {
 	Limits    Limits    `yaml:"limits" json:"limits"`
 	Fetch     Fetch     `yaml:"fetch" json:"fetch"`
 	Alerts    Alerts    `yaml:"alerts" json:"alerts"`
+	Email     Email     `yaml:"email" json:"email"`
 }
 
 // Server holds the HTTP listener and storage settings.
@@ -311,6 +313,28 @@ type Paperless struct {
 // Enabled reports whether a Paperless instance is configured.
 func (p Paperless) Enabled() bool { return p.URL != "" && p.Token != "" }
 
+// Email sends scans by email through an SMTP server. Without
+// AllowedRecipients, email is off.
+type Email struct {
+	// SMTP is the mail server as host:port. Port 465 speaks TLS from the start;
+	// on any other port Platen upgrades the connection with STARTTLS, and it
+	// refuses to send the password unencrypted unless the server is this machine.
+	SMTP     string `yaml:"smtp" json:"smtp,omitempty"`
+	Username string `yaml:"username" json:"-"`
+	// Password is read from PasswordFile or PLATEN_SMTP_PASSWORD.
+	Password     string `yaml:"-" json:"-"`
+	PasswordFile string `yaml:"password_file" json:"-"`
+	// From is the sender, such as "Platen <platen@example.com>".
+	From string `yaml:"from" json:"from,omitempty"`
+	// AllowedRecipients lists who scans may be sent to: exact addresses, or
+	// "@example.com" for every address of exactly that domain. It keeps a
+	// token from being used to send documents anywhere.
+	AllowedRecipients []string `yaml:"allowed_recipients" json:"allowed_recipients,omitempty"`
+}
+
+// Enabled reports whether scans can be sent by email.
+func (e Email) Enabled() bool { return len(e.AllowedRecipients) > 0 }
+
 // Limits are guard rails. Printing uses paper and ink, so they matter most when
 // the caller is an AI agent.
 type Limits struct {
@@ -430,6 +454,9 @@ func (c *Config) applyEnv() error {
 	if v := os.Getenv("PLATEN_ALERTS_WEBHOOK_URL"); v != "" {
 		c.Alerts.WebhookURL = v
 	}
+	if v := os.Getenv("PLATEN_SMTP_PASSWORD"); v != "" {
+		c.Email.Password = v
+	}
 	// A single printer and scanner can be configured without a file, which is
 	// handy for a first run in a container.
 	if v := os.Getenv("PLATEN_PRINTER_URI"); v != "" && len(c.Printers) == 0 {
@@ -444,6 +471,13 @@ func (c *Config) applyEnv() error {
 			return fmt.Errorf("read paperless token file: %w", err)
 		}
 		c.Paperless.Token = strings.TrimSpace(string(raw))
+	}
+	if c.Email.Password == "" && c.Email.PasswordFile != "" {
+		raw, err := os.ReadFile(c.Email.PasswordFile)
+		if err != nil {
+			return fmt.Errorf("read email password file: %w", err)
+		}
+		c.Email.Password = strings.TrimRight(string(raw), "\r\n")
 	}
 	return nil
 }
@@ -562,6 +596,9 @@ func (c *Config) Validate() error {
 			errs = append(errs, errors.New("alerts.webhook_url must be an http(s) URL such as https://ntfy.sh/my-printer"))
 		}
 	}
+	if c.Email.Enabled() {
+		errs = append(errs, c.Email.validate()...)
+	}
 
 	if c.Limits.MaxCopies <= 0 {
 		c.Limits.MaxCopies = 10
@@ -582,6 +619,31 @@ func (c *Config) Validate() error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func (e Email) validate() []error {
+	var errs []error
+	if _, port, err := net.SplitHostPort(e.SMTP); err != nil || port == "" || strings.Trim(port, "0123456789") != "" {
+		errs = append(errs, fmt.Errorf("email.smtp %q: use host:port, such as smtp.example.com:587", e.SMTP))
+	}
+	if _, err := mail.ParseAddress(e.From); err != nil {
+		errs = append(errs, fmt.Errorf("email.from %q is not an email address, such as \"Platen <platen@example.com>\"", e.From))
+	}
+	if e.Username != "" && e.Password == "" {
+		errs = append(errs, errors.New("email.username is set without a password: set email.password_file or PLATEN_SMTP_PASSWORD"))
+	}
+	for i, r := range e.AllowedRecipients {
+		if domain, ok := strings.CutPrefix(r, "@"); ok {
+			if domain == "" || strings.ContainsAny(domain, "@ \t\r\n<>,") {
+				errs = append(errs, fmt.Errorf("email.allowed_recipients[%d] %q: use @ and a domain, such as @example.com", i, r))
+			}
+			continue
+		}
+		if a, err := mail.ParseAddress(r); err != nil || a.Address != r {
+			errs = append(errs, fmt.Errorf("email.allowed_recipients[%d] %q: use a bare address such as me@example.com, or @example.com for a whole domain", i, r))
+		}
+	}
+	return errs
 }
 
 // parsePrefixes reads a list of networks in CIDR form; a bare address stands
