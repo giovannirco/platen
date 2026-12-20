@@ -667,6 +667,42 @@ func TestAdjustScanPageIsAppliedToTheOriginal(t *testing.T) {
 	}
 }
 
+func TestCropKeepsTheScannedOriginalForTheCropTool(t *testing.T) {
+	f := newFixture(t, nil)
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg := sc.Pages[0]
+	scanned, err := f.hub.PageImage(sc.ID, pg.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := f.hub.OriginalPageImage(sc.ID, pg.ID, 0); err != nil || !bytes.Equal(data, scanned) {
+		t.Errorf("original of an unadjusted page: %d bytes, %v", len(data), err)
+	}
+	crop := imageadjust.Settings{Crop: imageadjust.Rect{X: 0.25, Y: 0, W: 0.5, H: 0.5}, Trim: true, Deskew: true}
+	if sc, err = f.hub.AdjustScanPage(sc.ID, pg.ID, crop); err != nil {
+		t.Fatal(err)
+	}
+	if got := sc.Pages[0]; got.Width > pg.Width/2+1 || got.Height > pg.Height/2+1 || got.Adjust == nil || *got.Adjust != crop {
+		t.Errorf("after cropping: %+v", got)
+	}
+	if data, err := f.hub.OriginalPageImage(sc.ID, pg.ID, 0); err != nil || !bytes.Equal(data, scanned) {
+		t.Errorf("original of a cropped page: %d bytes, %v", len(data), err)
+	}
+	small, err := f.hub.OriginalPageImage(sc.ID, pg.ID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := jpeg.DecodeConfig(bytes.NewReader(small)); err != nil || max(cfg.Width, cfg.Height) != 100 || cfg.Width < cfg.Height != (pg.Width < pg.Height) {
+		t.Errorf("small original: %+v, %v", cfg, err)
+	}
+	if _, err := f.hub.OriginalPageImage(sc.ID, "pg_nope", 0); !errors.Is(err, hub.ErrNotFound) {
+		t.Errorf("unknown page: %v", err)
+	}
+}
+
 func TestAdjustScanPageErrors(t *testing.T) {
 	f := newFixture(t, nil)
 	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75})
@@ -675,6 +711,9 @@ func TestAdjustScanPageErrors(t *testing.T) {
 	}
 	if _, err := f.hub.AdjustScanPage(sc.ID, sc.Pages[0].ID, imageadjust.Settings{Rotate: 45}); !errors.Is(err, hub.ErrInvalid) {
 		t.Errorf("rotate 45: %v", err)
+	}
+	if _, err := f.hub.AdjustScanPage(sc.ID, sc.Pages[0].ID, imageadjust.Settings{Crop: imageadjust.Rect{X: 0.5, W: 0.6, H: 1}}); !errors.Is(err, hub.ErrInvalid) {
+		t.Errorf("crop off the page: %v", err)
 	}
 	if _, err := f.hub.AdjustScanPage(sc.ID, "pg_nope", imageadjust.Settings{Rotate: 90}); !errors.Is(err, hub.ErrNotFound) {
 		t.Errorf("unknown page: %v", err)
