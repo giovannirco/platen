@@ -123,7 +123,7 @@ func (s *server) scanResult(sc *store.Scan, firstNew int, format string) (*mcp.C
 			return nil, nil, err
 		}
 		imgs.Close()
-		link.Name, link.Title, link.MIMEType = imgs.Filename, "Scanned pages ("+strings.ToUpper(format)+")", imgs.PageType
+		link.Name, link.Title, link.MIMEType = strings.TrimSuffix(imgs.Filename, ".zip"), "Scanned pages ("+strings.ToUpper(format)+")", imgs.PageType
 	}
 	out.DocumentURL, link.URI = s.documentLinks(sc.ID, format)
 	out.Resource = link.URI

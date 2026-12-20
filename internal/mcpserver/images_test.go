@@ -5,9 +5,12 @@ import (
 	"context"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/giovannirco/platen/internal/mcpserver"
 )
 
 func TestScanDocumentAsPictures(t *testing.T) {
@@ -40,8 +43,11 @@ func TestScanDocumentAsPictures(t *testing.T) {
 		t.Errorf("png: %v", err)
 	}
 
-	if res, _ = call(t, cs, "scan_document", map[string]any{"scan_id": id}); res.IsError {
-		t.Fatal(textOf(res))
+	res, _ = call(t, cs, "scan_document", map[string]any{"scan_id": id, "format": "jpeg"})
+	for _, c := range res.Content {
+		if l, ok := c.(*mcp.ResourceLink); ok && (l.Name != "Letter" || l.MIMEType != "image/jpeg") {
+			t.Errorf("link to the pictures of two pages: %+v", l)
+		}
 	}
 	rr, err = cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "platen://scans/" + id + "/document?format=jpeg"})
 	if err != nil || len(rr.Contents) != 2 {
@@ -59,5 +65,16 @@ func TestScanDocumentAsPictures(t *testing.T) {
 	}
 	if _, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "platen://scans/" + id + "/document?format=gif"}); err == nil {
 		t.Error("a gif should not be readable")
+	}
+}
+
+func TestReadingPicturesIsBounded(t *testing.T) {
+	cs := connect(t, newFixture(t), nil)
+	_, out := call(t, cs, "scan_document", map[string]any{"resolution": 75})
+	id := out["scan_id"].(string)
+	mcpserver.SetMaxPictureBytes(t, 1000)
+	_, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "platen://scans/" + id + "/document?format=png"})
+	if err == nil || !strings.Contains(err.Error(), "/pages/1") {
+		t.Errorf("got %v", err)
 	}
 }

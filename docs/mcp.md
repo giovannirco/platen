@@ -56,7 +56,7 @@ To copy a scan, pass its `scan_id` to `print_document`. Platen prepares a PDF fr
 
 ## Resources
 
-- `platen://scans/{scan_id}/document`: the PDF of a scan. With `?format=jpeg` or `?format=png`, one picture per page instead.
+- `platen://scans/{scan_id}/document`: the PDF of a scan. With `?format=jpeg` or `?format=png`, one picture per page instead, up to 32 MB in one read; read longer scans page by page.
 - `platen://scans/{scan_id}/pages/{page}`: one page as JPEG.
 - `platen://printers/{printer_id}`: printer state as JSON.
 
