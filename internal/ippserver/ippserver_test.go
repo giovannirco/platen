@@ -66,7 +66,9 @@ func (f *fixture) uri(id string) string { return f.srv.URL + "/ipp/print/" + id 
 
 func (f *fixture) client(t *testing.T, id string) *ipp.Client {
 	t.Helper()
-	c, err := ipp.New(f.uri(id), ipp.Options{})
+	// Without the client's header timeout: under the race detector the first
+	// PDF can take minutes to open.
+	c, err := ipp.New(f.uri(id), ipp.Options{HTTPClient: &http.Client{}})
 	if err != nil {
 		t.Fatal(err)
 	}
