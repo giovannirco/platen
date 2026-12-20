@@ -34,7 +34,7 @@ var processInks = []Ink{
 }
 
 // DrawTestPage draws a one-page printer diagnostic: a nozzle check pattern for
-// every ink, colour and grey bars, alignment lines and corner marks, and the
+// every ink (eight at most), colour and grey bars, alignment lines and corner marks, and the
 // text block. dpi is the resolution t is expressed in.
 func DrawTestPage(t Target, dpi int, page TestPage) (image.Image, error) {
 	mm := func(v float64) int { return int(v*float64(dpi)/25.4 + 0.5) }
@@ -60,10 +60,8 @@ func DrawTestPage(t Target, dpi int, page TestPage) (image.Image, error) {
 	y := area.Min.Y + mark + mm(2)
 	y = drawLine(sheet, title, area, y, "Platen test page") + mm(3)
 
-	// Nozzle check: a staircase of short lines per ink, with a solid patch
-	// below it. A gap in a step means clogged nozzles.
 	y = drawLine(sheet, label, area, y, "Nozzle check") + mm(1)
-	inks := append(append([]Ink(nil), processInks...), page.Inks...)
+	inks := append(append([]Ink(nil), processInks...), page.Inks...)[:min(8, len(processInks)+len(page.Inks))]
 	slot := area.Dx() / len(inks)
 	blockW := min(slot-mm(2), mm(40))
 	for i, ink := range inks {
@@ -80,7 +78,6 @@ func DrawTestPage(t Target, dpi int, page TestPage) (image.Image, error) {
 	}
 	y += label.Metrics().Height.Ceil() + mm(22) + mm(3)
 
-	// Colour bars.
 	y = drawLine(sheet, label, area, y, "Colour") + mm(1)
 	bars := []color.RGBA{
 		processInks[0].Color, processInks[1].Color, processInks[2].Color, black,
@@ -92,7 +89,6 @@ func DrawTestPage(t Target, dpi int, page TestPage) (image.Image, error) {
 	}
 	y += mm(10) + mm(3)
 
-	// Ten grey steps, from 10% to full black.
 	y = drawLine(sheet, label, area, y, "Grey 10-100%") + mm(1)
 	greyW := area.Dx() / 10
 	for i := 0; i < 10; i++ {
@@ -101,8 +97,6 @@ func DrawTestPage(t Target, dpi int, page TestPage) (image.Image, error) {
 	}
 	y += mm(10) + mm(3)
 
-	// Alignment: fine vertical lines 1 mm apart in black and cyan, which
-	// should line up where they meet, and a horizontal ruler.
 	y = drawLine(sheet, label, area, y, "Alignment") + mm(1)
 	half := mm(5)
 	for x := area.Min.X; x+line <= area.Min.X+mm(60) && x+line <= area.Max.X; x += mm(1) {
@@ -112,7 +106,6 @@ func DrawTestPage(t Target, dpi int, page TestPage) (image.Image, error) {
 	fill(sheet, image.Rect(area.Min.X, y+2*half, area.Max.X, y+2*half+line), black)
 	y += 2*half + mm(4)
 
-	// Corner marks show where the printable area starts.
 	for _, c := range []image.Point{area.Min, {area.Max.X - mark, area.Min.Y}, {area.Min.X, area.Max.Y - mark}, {area.Max.X - mark, area.Max.Y - mark}} {
 		fill(sheet, image.Rect(c.X, c.Y+mark/2, c.X+mark, c.Y+mark/2+line), black)
 		fill(sheet, image.Rect(c.X+mark/2, c.Y, c.X+mark/2+line, c.Y+mark), black)
@@ -137,8 +130,6 @@ func fill(dst draw.Image, r image.Rectangle, c color.RGBA) {
 	draw.Draw(dst, r.Intersect(dst.Bounds()), image.NewUniform(c), image.Point{}, draw.Src)
 }
 
-// drawLine writes one line of text at the top of the remaining area, clipped to
-// its width, and returns where the next line starts.
 func drawLine(dst draw.Image, face font.Face, area image.Rectangle, y int, s string) int {
 	m := face.Metrics()
 	drawText(dst, face, area.Min.X, y+m.Ascent.Ceil(), clip(s, face, area.Dx()))
@@ -150,7 +141,6 @@ func drawText(dst draw.Image, face font.Face, x, baseline int, s string) {
 	d.DrawString(s)
 }
 
-// clip shortens s to what fits in width pixels.
 func clip(s string, face font.Face, width int) string {
 	advance, ok := face.GlyphAdvance('M')
 	if !ok || advance <= 0 {

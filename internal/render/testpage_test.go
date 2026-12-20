@@ -31,7 +31,7 @@ func near(r, g, b uint8, want color.RGBA) bool {
 }
 
 func TestTestPageDrawsEveryPattern(t *testing.T) {
-	a4 := Target{Width: 1240, Height: 1754, Margin: 30} // 150 dpi
+	a4 := Target{Width: 1240, Height: 1754, Margin: 30}
 	red := color.RGBA{R: 0xD0, G: 0x10, B: 0x10, A: 0xFF}
 	img, err := DrawTestPage(a4, 150, TestPage{
 		Lines: []string{"Printer: Inkjet", "Model: Platen Test Inkjet", "Black 70%  Cyan 50%", "2026-12-20 10:00", "Platen 1.0.0"},
@@ -81,11 +81,30 @@ func TestTestPageOnAGraySheet(t *testing.T) {
 }
 
 func TestTestPageNeedsRoom(t *testing.T) {
-	photo := Target{Width: 1200, Height: 1800, Margin: 59} // 4x6 in at 300 dpi, 5 mm margins
+	photo := Target{Width: 1200, Height: 1800, Margin: 59}
 	if _, err := DrawTestPage(photo, 300, TestPage{Lines: []string{"Printer: Photo"}}); err != nil {
 		t.Errorf("4x6 photo paper: %v", err)
 	}
 	if _, err := DrawTestPage(Target{Width: 200, Height: 300}, 150, TestPage{}); err == nil {
 		t.Error("a sheet too small for the test page should fail")
+	}
+}
+
+func TestTestPageDrawsAtMostEightNozzlePatterns(t *testing.T) {
+	first, ninth := color.RGBA{R: 0xFF, G: 0x80, A: 0xFF}, color.RGBA{R: 0x80, B: 0xFF, A: 0xFF}
+	inks := []Ink{{Name: "Orange", Color: first}}
+	for i := 0; i < 3; i++ {
+		inks = append(inks, Ink{Name: "Grey", Color: color.RGBA{R: 0x60, G: 0x60, B: 0x60, A: 0xFF}})
+	}
+	inks = append(inks, Ink{Name: "Violet", Color: ninth})
+	img, err := DrawTestPage(Target{Width: 1240, Height: 1754, Margin: 30}, 150, TestPage{Inks: inks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countPixels(img, func(r, g, b uint8) bool { return near(r, g, b, first) }); n < 2000 {
+		t.Errorf("the first extra ink is missing (%d pixels)", n)
+	}
+	if n := countPixels(img, func(r, g, b uint8) bool { return near(r, g, b, ninth) }); n != 0 {
+		t.Errorf("a ninth nozzle pattern was drawn (%d pixels)", n)
 	}
 }
