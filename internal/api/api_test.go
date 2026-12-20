@@ -668,6 +668,16 @@ func TestOpenModeRefusesRequestsThroughAProxy(t *testing.T) {
 	}
 }
 
+func TestAnExplicitlyOpenPlatenStillServesThroughAProxy(t *testing.T) {
+	f := newFixtureWith(t, func(cfg *config.Config) {
+		cfg.Server.Listen = "0.0.0.0:8080"
+		cfg.Auth.AllowOpen = true
+	})
+	if status, out := f.do(t, "GET", "/api/v1/info", nil, "X-Forwarded-For", "192.168.1.20"); status != http.StatusOK {
+		t.Errorf("auth.open on every interface, through a proxy: %d %v", status, out)
+	}
+}
+
 func TestProbesShareARecentCheck(t *testing.T) {
 	f := newFixture(t, true)
 	get := func(path string) {

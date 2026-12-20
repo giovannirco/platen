@@ -816,6 +816,23 @@ func TestPrintRefusesAPictureTooLargeToDecode(t *testing.T) {
 	}
 }
 
+func TestPrintCountsA16BitPictureAsTwiceItsSize(t *testing.T) {
+	f := newFixture(t, nil)
+	_, err := f.hub.Print(context.Background(), hub.PrintRequest{Source: hub.Source{Data: hugePNG16(8000, 8000), Name: "deep.png"}, DryRun: true})
+	if err == nil || !strings.Contains(err.Error(), "megapixels") {
+		t.Fatalf("err = %v, want a refusal that names the size", err)
+	}
+}
+
+// hugePNG16 is a small 16-bit gray PNG that claims the given size.
+func hugePNG16(w, h int) []byte {
+	b := hugePNG(w, h)
+	b[8+8+8] = 16
+	ihdr := b[8+4 : 8+4+4+13]
+	binary.BigEndian.PutUint32(b[8+8+13:], crc32.ChecksumIEEE(ihdr))
+	return b
+}
+
 // hugePNG is a small gray PNG that claims the given size.
 func hugePNG(w, h int) []byte {
 	var b bytes.Buffer

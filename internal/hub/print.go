@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"io"
 	"sort"
@@ -107,8 +108,20 @@ type ConfirmationRequired struct {
 }
 
 // maxPicturePixels bounds the pictures Platen decodes to print, so that a small
-// file claiming a huge size can't exhaust memory. A4 at 1200 dpi fits.
-const maxPicturePixels = 150_000_000
+// file claiming a huge size can't exhaust memory: an A4 page at 1000 dpi fits,
+// and decoding it takes at most 400 MB.
+const maxPicturePixels = 100_000_000
+
+// decodedPixels is the size of a picture as decoding it costs: pictures with
+// 16 bits per channel take twice the memory and count twice.
+func decodedPixels(cfg image.Config) int {
+	px := cfg.Width * cfg.Height
+	switch cfg.ColorModel {
+	case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
+		px *= 2
+	}
+	return px
+}
 
 func (e *ConfirmationRequired) Error() string {
 	return fmt.Sprintf("printing %q on %s takes %d sheet(s) of paper (%d page(s), %d cop%s); confirm to go ahead",
@@ -420,8 +433,8 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			if err != nil {
 				return nil, invalid("the picture can't be read: %v", err)
 			}
-			if px := cfg.Width * cfg.Height; px > maxPicturePixels {
-				return nil, invalid("the picture is %d×%d pixels (%d megapixels); Platen prints pictures up to %d megapixels", cfg.Width, cfg.Height, px/1_000_000, maxPicturePixels/1_000_000)
+			if px := decodedPixels(cfg); px > maxPicturePixels {
+				return nil, invalid("the picture is %d×%d pixels, too large to print: Platen prints pictures up to %d megapixels (half that at 16 bits per channel)", cfg.Width, cfg.Height, maxPicturePixels/1_000_000)
 			}
 			img, _, err := image.Decode(bytes.NewReader(doc.data))
 			if err != nil {
