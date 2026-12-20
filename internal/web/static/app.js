@@ -482,6 +482,7 @@ const getScanColor = seg($('#scan-color'));
 const getScanDpi = seg($('#scan-dpi'));
 const getScanSource = seg($('#scan-source'), () => renderScanSource());
 const getScanSides = seg($('#scan-sides'), () => renderScanSource());
+const getCopySides = seg($('#copy-sides'));
 
 // scanSource is where the scanner takes the paper from: the choice when it
 // has both a glass and a feeder, otherwise the one it has.
@@ -497,7 +498,42 @@ function renderScanSource() {
   $('#scan-source-wrap').hidden = sources.length < 2;
   $('#scan-sides-wrap').hidden = !(scanSource() === 'feeder' && s?.feeder_duplex);
   $('#scan-blank-wrap').hidden = scanSource() !== 'feeder';
+  $('#scan-idcard-wrap').hidden = scanSource() !== 'flatbed';
   renderScanDpi();
+  renderCopyMode();
+}
+
+function idCardMode() {
+  return !$('#scan-idcard-wrap').hidden && $('#scan-idcard').getAttribute('aria-pressed') === 'true';
+}
+
+function copyPrinter() {
+  return state.printers.find((p) => p.default) || state.printers[0];
+}
+
+function twoSidedCopy(sc) {
+  if (!sc?.duplex || idCardMode()) return '';
+  if (!(copyPrinter()?.sides || []).includes('two-sided-long-edge')) return 'printer';
+  if (sc.skipped_blank) return 'skipped';
+  if (sc.pages.length % 2) return 'odd';
+  return 'ok';
+}
+
+function renderCopyMode() {
+  const sc = state.scan;
+  const pages = sc?.pages || [];
+  const idCard = idCardMode();
+  const guide = $('#scan-idcard-note');
+  guide.hidden = !idCard;
+  if (idCard) guide.textContent = t(['scan.idCard.front', 'scan.idCard.back', 'scan.idCard.ready'][pages.length] || 'scan.idCard.tooMany');
+  const copy = $('#btn-copy');
+  copy.textContent = t(idCard ? 'scan.idCard.print' : 'scan.printCopy');
+  copy.disabled = idCard && pages.length !== 2;
+  const sides = pages.length ? twoSidedCopy(sc) : '';
+  $('#copy-sides-wrap').hidden = sides !== 'ok';
+  const note = $('#copy-sides-note');
+  note.hidden = !sides || sides === 'ok';
+  if (!note.hidden) note.textContent = t(`scan.copySides.${sides}`);
 }
 
 // scanSourceDetail is what the chosen source offers; a two-sided feeder scan
@@ -737,6 +773,7 @@ function renderScan() {
   $('#btn-download').href = sc ? `/api/v1/scans/${sc.id}/document` : '#';
   $('#btn-file').hidden = !state.info?.paperless;
   $('#btn-copy').hidden = state.printers.length === 0;
+  renderCopyMode();
   for (const el of [...$$('#scan-color button'), ...$$('#scan-dpi button'), ...$$('#scan-source button'), ...$$('#scan-sides button'), $('#scan-skip-blank'), $('#scan-paper')]) el.disabled = pages.length > 0;
   const skipped = $('#scan-skipped');
   skipped.hidden = !sc?.skipped_blank;
@@ -827,7 +864,9 @@ async function fileScan(button) {
 async function copyScan(button) {
   await busy(button, async () => {
     const gray = state.scan.color === 'gray';
-    let body = { color: gray ? 'monochrome' : 'auto' };
+    let body = { printer: copyPrinter()?.id, color: gray ? 'monochrome' : 'auto' };
+    if (idCardMode()) body.layout = 'id-card';
+    else if (!$('#copy-sides-wrap').hidden) body.duplex = getCopySides();
     let res;
     try { res = await api('POST', `/scans/${state.scan.id}/print`, body); }
     catch (err) {
@@ -872,6 +911,10 @@ function initScan() {
   $('#btn-copy').addEventListener('click', (ev) => copyScan(ev.currentTarget));
   $('#btn-newscan').addEventListener('click', resetScan);
   $('#scan-skip-blank').addEventListener('click', (ev) => ev.currentTarget.setAttribute('aria-pressed', String(ev.currentTarget.getAttribute('aria-pressed') !== 'true')));
+  $('#scan-idcard').addEventListener('click', (ev) => {
+    ev.currentTarget.setAttribute('aria-pressed', String(ev.currentTarget.getAttribute('aria-pressed') !== 'true'));
+    renderCopyMode();
+  });
   $('#scan-title').addEventListener('change', () => saveTitle().catch((err) => toast(err.message, { bad: true })));
   $('#btn-download').addEventListener('click', () => { saveTitle().catch(() => {}); });
   $('#adj-left').addEventListener('click', () => adjustPage({ rotate: (pageAdjust().rotate + 270) % 360 }));

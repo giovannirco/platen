@@ -214,6 +214,11 @@
                 <button type="button" id="scan-skip-blank" aria-pressed="false" title="Leave out pages with almost nothing on them" data-i18n-title="scan.blank.title" data-i18n="scan.blank.skip">Skip blank pages</button>
               </div>
             </div>
+            <div class="field" id="scan-idcard-wrap" hidden><span data-i18n="scan.idCard">ID card</span>
+              <div class="seg">
+                <button type="button" id="scan-idcard" aria-pressed="false" title="Scan both sides of a card and print them on one sheet at actual size" data-i18n-title="scan.idCard.title" data-i18n="scan.idCard.toggle">Copy an ID card</button>
+              </div>
+            </div>
             <div class="field"><span data-i18n="scan.color">Colour</span>
               <div class="seg" id="scan-color">
                 <button type="button" data-v="color" aria-pressed="true" data-i18n="scan.color.color">Colour</button>
@@ -244,6 +249,14 @@
           <div class="actions">
             <button class="btn primary big" id="btn-scan" type="button" data-i18n="scan.button">Scan</button>
           </div>
+          <p class="note" id="scan-idcard-note" aria-live="polite" hidden></p>
+          <div class="field" id="copy-sides-wrap" hidden><span data-i18n="scan.copySides">Copy on</span>
+            <div class="seg" id="copy-sides">
+              <button type="button" data-v="off" data-i18n="scan.copySides.one">One side</button>
+              <button type="button" data-v="long-edge" aria-pressed="true" data-i18n="scan.copySides.two">Both sides</button>
+            </div>
+          </div>
+          <p class="note" id="copy-sides-note" hidden></p>
           <div class="actions after" id="scan-after" hidden>
             <a class="btn" id="btn-download" href="#" download data-i18n="scan.savePdf">Save PDF</a>
             <button class="btn" id="btn-file" type="button" data-i18n="scan.sendPaperless">Send to Paperless</button>
