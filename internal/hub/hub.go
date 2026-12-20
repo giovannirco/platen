@@ -70,7 +70,8 @@ const retryAfter = 5 * time.Second
 type printerDev struct {
 	cfg    config.Printer
 	client *ipp.Client // nil for a raw printer
-	// jobMu keeps the jobs of a raw printer from mixing on the wire.
+	// jobMu is held by the one job a raw printer is receiving; others are
+	// told it is busy rather than mixed into it on the wire.
 	jobMu sync.Mutex
 
 	mu       sync.Mutex
