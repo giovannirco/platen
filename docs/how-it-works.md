@@ -27,7 +27,7 @@ If `Print-Job` reports that the printer is busy, Platen reports that the job was
 
 - a nozzle pattern (a staircase of short lines) for cyan, magenta, yellow and black, and for any other supply the printer reports with a colour, drawn in that colour;
 - colour bars and ten grey steps from 10% to 100%;
-- fine alignment lines and corner marks at the edge of the printable area;
+- fine alignment lines and corner marks 5 mm from the edges of the sheet, where Platen's margin starts;
 - the printer's name and model, its ink levels, the date and Platen's version.
 
 Broken or missing lines in a nozzle pattern mean the print heads need cleaning. The test page is one sheet, so it never asks for confirmation.

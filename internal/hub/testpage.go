@@ -71,11 +71,8 @@ func testPage(cfg config.Printer, attrs *ipp.Printer, version string) render.Tes
 	return page
 }
 
-// processColors are the inks every test page draws.
 var processColors = []color.RGBA{{G: 0xFF, B: 0xFF}, {R: 0xFF, B: 0xFF}, {R: 0xFF, G: 0xFF}, {}}
 
-// extraInk returns the colour of a supply that is not one of cyan, magenta,
-// yellow or black, as the printer reports it.
 func extraInk(m ipp.Marker) (color.RGBA, bool) {
 	if strings.Contains(m.Type, "waste") || len(m.Color) != 7 {
 		return color.RGBA{}, false

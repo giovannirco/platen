@@ -253,7 +253,6 @@ func (h *Hub) Print(ctx context.Context, req PrintRequest) (*PrintResult, error)
 	return h.printDocument(ctx, dev, attrs, doc, req)
 }
 
-// printDocument plans and submits a loaded document.
 func (h *Hub) printDocument(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc *document, req PrintRequest) (*PrintResult, error) {
 	pl, err := h.plan(ctx, dev, attrs, doc, req)
 	if err != nil {
