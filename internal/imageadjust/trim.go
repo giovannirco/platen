@@ -122,33 +122,31 @@ func lumaThumb(img image.Image, maxSide int) (*image.Gray, int) {
 	w, h := b.Dx(), b.Dy()
 	k := max(1, (max(w, h)+maxSide-1)/maxSide)
 	sw, sh := (w+k-1)/k, (h+k-1)/k
-	sum := make([]int, sw*sh)
-	count := make([]int, sw*sh)
+	sum := make([]uint32, sw*sh)
 	for y := 0; y < h; y++ {
 		base := (y / k) * sw
 		switch src := img.(type) {
 		case *image.Gray:
 			for x, v := range src.Pix[src.PixOffset(b.Min.X, b.Min.Y+y) : src.PixOffset(b.Min.X, b.Min.Y+y)+w] {
-				sum[base+x/k] += int(v)
-				count[base+x/k]++
+				sum[base+x/k] += uint32(v)
 			}
 		case *image.YCbCr:
 			i := src.YOffset(b.Min.X, b.Min.Y+y)
 			for x, v := range src.Y[i : i+w] {
-				sum[base+x/k] += int(v)
-				count[base+x/k]++
+				sum[base+x/k] += uint32(v)
 			}
 		default:
 			for x := 0; x < w; x++ {
 				c := color.RGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.RGBA)
-				sum[base+x/k] += int(luma(c.R, c.G, c.B))
-				count[base+x/k]++
+				sum[base+x/k] += uint32(luma(c.R, c.G, c.B))
 			}
 		}
 	}
 	out := image.NewGray(image.Rect(0, 0, sw, sh))
 	for i := range out.Pix {
-		out.Pix[i] = uint8(sum[i] / count[i])
+		bx, by := i%sw, i/sw
+		n := min(k, w-bx*k) * min(k, h-by*k)
+		out.Pix[i] = uint8(sum[i] / uint32(n))
 	}
 	return out, k
 }

@@ -1,9 +1,12 @@
 package imageadjust
 
 import (
+	"bytes"
 	"image"
+	"image/jpeg"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"testing"
 )
 
@@ -103,5 +106,52 @@ func TestDeskewAColourPage(t *testing.T) {
 	}
 	if got := skewAngle(out); math.Abs(got) > 0.5 {
 		t.Errorf("still skewed by %g", got)
+	}
+}
+
+func TestDeskewingAColourPageMakesOneCopy(t *testing.T) {
+	gray := skewedPage(1600, 1600, 3, 240)
+	rgba := image.NewRGBA(gray.Bounds())
+	for i, v := range gray.Pix {
+		rgba.Pix[4*i], rgba.Pix[4*i+1], rgba.Pix[4*i+2], rgba.Pix[4*i+3] = v, v, v, 255
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, rgba, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := jpeg.Decode(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	out := Apply(img, Settings{Deskew: true, Rotate: 90, AutoLevels: true})
+	runtime.ReadMemStats(&after)
+	page := uint64(len(rgba.Pix))
+	if used := after.TotalAlloc - before.TotalAlloc; used > 2*page {
+		t.Errorf("allocated %d MB to straighten a page of %d MB", used>>20, page>>20)
+	}
+	if b := out.Bounds(); b.Dx() != 1600 || b.Dy() != 1600 {
+		t.Errorf("size %v", b)
+	}
+	if got := skewAngle(out); math.Abs(got) > 0.5 {
+		t.Errorf("still skewed by %g", got)
+	}
+}
+
+func TestDeskewThenRotate(t *testing.T) {
+	img := skewedPage(400, 600, 5, 240)
+	img.Pix[0] = 0
+	out := Apply(img, Settings{Deskew: true, Rotate: 90})
+	if b := out.Bounds(); b.Dx() != 600 || b.Dy() != 400 {
+		t.Fatalf("size %v", b)
+	}
+	straight := Apply(img, Settings{Deskew: true}).(*image.Gray)
+	turned := out.(*image.Gray)
+	for _, p := range []image.Point{{10, 20}, {200, 300}, {399, 599}, {123, 45}} {
+		if a, b := straight.GrayAt(p.X, p.Y).Y, turned.GrayAt(599-p.Y, p.X).Y; a != b {
+			t.Errorf("pixel %v is %d straightened but %d once turned", p, a, b)
+		}
 	}
 }
