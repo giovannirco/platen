@@ -112,7 +112,7 @@ func rasterRows(t *testing.T, cmds []command, stride int) [][][]byte {
 
 func TestWritesPagesAsCompressedRaster(t *testing.T) {
 	var buf bytes.Buffer
-	w, err := NewWriter(&buf, Options{Paper: "a4", DPI: 300, Copies: 1})
+	w, err := NewWriter(&buf, Options{Paper: "a4", DPI: 300})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestWritesPagesAsCompressedRaster(t *testing.T) {
 	}
 	cmds := parse(t, buf.Bytes())
 	got := strings.Join(names(cmds), " ")
-	want := "E &l1X &l26A &l0O &l0S &l0E *t300R " +
+	want := "E &l26A &l0O &l0S &l0E *t300R " +
 		"*p0X *p0Y *r37S *r0F *r1A *b2M *rB \f " +
 		"*p0X *p0Y *r37S *r0F *r1A *b2M *rB \f E"
 	if got != want {
@@ -148,7 +148,7 @@ func TestWritesPagesAsCompressedRaster(t *testing.T) {
 
 func TestBlankRowsAreEmpty(t *testing.T) {
 	var buf bytes.Buffer
-	w, _ := NewWriter(&buf, Options{Paper: "letter", DPI: 150, Copies: 1})
+	w, _ := NewWriter(&buf, Options{Paper: "letter", DPI: 150})
 	blank := &dither.Bitmap{Width: 800, Height: 3, Stride: 100, Pix: make([]byte, 300)}
 	if err := w.WritePage(blank); err != nil {
 		t.Fatal(err)
@@ -166,10 +166,10 @@ func TestJobSettings(t *testing.T) {
 		opts Options
 		want []string
 	}{
-		{Options{Paper: "letter", DPI: 600, Copies: 3, Duplex: true}, []string{"&l3X", "&l2A", "&l1S", "*t600R"}},
-		{Options{Paper: "legal", DPI: 75, Copies: 1, Duplex: true, Tumble: true}, []string{"&l3A", "&l2S", "*t75R"}},
-		{Options{Paper: "a3", DPI: 100, Copies: 1}, []string{"&l27A", "&l0S"}},
-		{Options{Paper: "a5", DPI: 200, Copies: 1}, []string{"&l25A"}},
+		{Options{Paper: "letter", DPI: 600, Duplex: true}, []string{"&l2A", "&l1S", "*t600R"}},
+		{Options{Paper: "legal", DPI: 75, Duplex: true, Tumble: true}, []string{"&l3A", "&l2S", "*t75R"}},
+		{Options{Paper: "a3", DPI: 100}, []string{"&l27A", "&l0S"}},
+		{Options{Paper: "a5", DPI: 200}, []string{"&l25A"}},
 	} {
 		var buf bytes.Buffer
 		w, err := NewWriter(&buf, tc.opts)
@@ -188,10 +188,8 @@ func TestJobSettings(t *testing.T) {
 
 func TestRejectsWhatPCLCannotDo(t *testing.T) {
 	for _, opts := range []Options{
-		{Paper: "a4", DPI: 250, Copies: 1},
-		{Paper: "tabloid", DPI: 300, Copies: 1},
-		{Paper: "a4", DPI: 300, Copies: 0},
-		{Paper: "a4", DPI: 300, Copies: 1000},
+		{Paper: "a4", DPI: 250},
+		{Paper: "tabloid", DPI: 300},
 	} {
 		if _, err := NewWriter(&bytes.Buffer{}, opts); err == nil {
 			t.Errorf("%+v accepted", opts)

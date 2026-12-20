@@ -80,7 +80,7 @@ func imageData(t *testing.T, ps string) [][]byte {
 
 func TestWritesALevel2Program(t *testing.T) {
 	var buf bytes.Buffer
-	w, err := NewWriter(&buf, Options{PageSize: [2]int{595, 842}, Copies: 1})
+	w, err := NewWriter(&buf, Options{PageSize: [2]int{595, 842}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestWritesALevel2Program(t *testing.T) {
 	ps := buf.String()
 	for _, want := range []string{
 		"%!PS-Adobe-3.0\n", "%%LanguageLevel: 2\n", "%%BoundingBox: 0 0 595 842\n", "%%Pages: (atend)\n",
-		"<< /PageSize [595 842] /NumCopies 1 >> setpagedevice\n",
+		"<< /PageSize [595 842] >> setpagedevice\n",
 		"%%Page: 1 1\n", "/DeviceRGB setcolorspace", "/Width 31 /Height 12 /BitsPerComponent 8 /Decode [0 1 0 1 0 1] /ImageMatrix [31 0 0 -12 0 12]",
 		"%%Page: 2 2\n", "/DeviceGray setcolorspace", "/Width 17 /Height 5 /BitsPerComponent 8 /Decode [0 1] /ImageMatrix [17 0 0 -5 0 5]",
 		"595 842 scale", "/RawData currentfile /ASCII85Decode filter def\n/Data RawData /RunLengthDecode filter def\n",
@@ -132,15 +132,15 @@ func TestWritesALevel2Program(t *testing.T) {
 
 func TestPageDeviceSettings(t *testing.T) {
 	var buf bytes.Buffer
-	w, _ := NewWriter(&buf, Options{PageSize: [2]int{612, 792}, Duplex: true, Tumble: true, Copies: 4})
+	w, _ := NewWriter(&buf, Options{PageSize: [2]int{612, 792}, Duplex: true, Tumble: true})
 	w.Close()
-	if want := "<< /PageSize [612 792] /Duplex true /Tumble true /NumCopies 4 >> setpagedevice"; !strings.Contains(buf.String(), want) {
+	if want := "<< /PageSize [612 792] /Duplex true /Tumble true >> setpagedevice"; !strings.Contains(buf.String(), want) {
 		t.Errorf("no %q in\n%s", want, buf.String())
 	}
 }
 
 func TestRejectsBadOptions(t *testing.T) {
-	for _, opts := range []Options{{PageSize: [2]int{0, 842}, Copies: 1}, {PageSize: [2]int{595, 842}}} {
+	for _, opts := range []Options{{PageSize: [2]int{0, 842}}, {PageSize: [2]int{595, -1}}} {
 		if _, err := NewWriter(&bytes.Buffer{}, opts); err == nil {
 			t.Errorf("%+v accepted", opts)
 		}
