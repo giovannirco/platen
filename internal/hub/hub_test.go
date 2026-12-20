@@ -770,3 +770,37 @@ func TestPagePreviewFollowsAdjustmentsMadeMeanwhile(t *testing.T) {
 		t.Errorf("the preview is %dx%d but the page is back to portrait", cfg.Width, cfg.Height)
 	}
 }
+
+func TestScannerStatusTellsWhetherTheFeederScansBothSides(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.DuplexFeeder = true
+	st, err := f.hub.Scanner(context.Background(), "flatbed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.FeederDuplex || strings.Join(st.Sources, ",") != "flatbed,feeder" {
+		t.Errorf("sources %v, feeder_duplex %t: want flatbed and a two-sided feeder", st.Sources, st.FeederDuplex)
+	}
+}
+
+func TestATwoSidedFeederScanStaysTwoSidedWhenContinued(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 2
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sc.Duplex {
+		t.Error("the scan does not record that it is two-sided")
+	}
+	sc, err = f.hub.ScanNextPage(ctx, sc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := f.scanner.Requests[len(f.scanner.Requests)-1]
+	if len(sc.Pages) != 4 || !strings.Contains(last, "<scan:Duplex>true</scan:Duplex>") {
+		t.Errorf("%d pages, continued with:\n%s", len(sc.Pages), last)
+	}
+}

@@ -60,6 +60,9 @@ type Scanner struct {
 	// with a body shorter than its Content-Length, and "stall" sends part of
 	// a page and then waits until the client gives up.
 	EmptyFeeder string
+	// DuplexFeeder adds a feeder that can scan both sides next to the
+	// flatbed. A feeder job holds FeederPages pages.
+	DuplexFeeder bool
 }
 
 type fakeJob struct {
@@ -72,6 +75,14 @@ var FeederCapabilities = strings.NewReplacer(
 	"<scan:Platen><scan:PlatenInputCaps>", "<scan:Adf><scan:AdfSimplexInputCaps>",
 	"</scan:PlatenInputCaps></scan:Platen>", "</scan:AdfSimplexInputCaps></scan:Adf>",
 ).Replace(Capabilities)
+
+// DuplexCapabilities is Capabilities for a scanner with a flatbed and a
+// document feeder that scans both sides.
+var DuplexCapabilities = func() string {
+	caps := Capabilities[strings.Index(Capabilities, "<scan:PlatenInputCaps>")+len("<scan:PlatenInputCaps>") : strings.Index(Capabilities, "</scan:PlatenInputCaps>")]
+	adf := "<scan:Adf><scan:AdfSimplexInputCaps>" + caps + "</scan:AdfSimplexInputCaps><scan:AdfDuplexInputCaps>" + caps + "</scan:AdfDuplexInputCaps></scan:Adf>"
+	return strings.Replace(Capabilities, "</scan:Platen>", "</scan:Platen>"+adf, 1)
+}()
 
 // NewScanner starts a fake scanner.
 func NewScanner(t *testing.T) *Scanner {
@@ -101,6 +112,10 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, FeederCapabilities)
 			return
 		}
+		if s.DuplexFeeder {
+			io.WriteString(w, DuplexCapabilities)
+			return
+		}
 		io.WriteString(w, Capabilities)
 
 	case r.Method == http.MethodGet && r.URL.Path == "/eSCL/ScannerStatus":
@@ -127,7 +142,7 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 		s.next++
 		id := fmt.Sprintf("job-%d", s.next)
 		left := 1
-		if s.Feeder {
+		if s.Feeder || s.DuplexFeeder && bytes.Contains(body, []byte("<pwg:InputSource>Feeder</pwg:InputSource>")) {
 			left = s.FeederPages
 		}
 		s.jobs[id] = &fakeJob{page: page(width, height, s.next, bytes.Contains(body, []byte("Grayscale8"))), left: left}
