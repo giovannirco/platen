@@ -31,6 +31,15 @@ func TestCropKeepsTheChosenPart(t *testing.T) {
 	}
 }
 
+func TestCropKeepsTheChosenPartOfAColourPage(t *testing.T) {
+	img := marked(500, 400)
+	img.Set(250, 200, color.RGBA{0, 0, 255, 255})
+	out := Apply(img, Settings{Crop: Rect{X: 0.5, Y: 0.5, W: 0.5, H: 0.5}, Contrast: 10})
+	if got := color.RGBAModel.Convert(out.At(0, 0)).(color.RGBA); got.B < 200 || got.R > 50 {
+		t.Errorf("top left is %v, want the blue mark", got)
+	}
+}
+
 func TestCropAppliesToTheScanBeforeRotation(t *testing.T) {
 	img := marked(400, 200)
 	out := Apply(img, Settings{Crop: Rect{X: 0, Y: 0, W: 0.5, H: 0.5}, Rotate: 90})
@@ -70,7 +79,7 @@ func TestValidateCrop(t *testing.T) {
 }
 
 func TestNewSettingsAreNotZero(t *testing.T) {
-	for _, s := range []Settings{{Crop: Rect{W: 0.5, H: 0.5}}, {Trim: true}} {
+	for _, s := range []Settings{{Crop: Rect{W: 0.5, H: 0.5}}, {Trim: true}, {Deskew: true}} {
 		if s.IsZero() {
 			t.Errorf("%+v is zero", s)
 		}
