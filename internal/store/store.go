@@ -82,7 +82,7 @@ type PrintJob struct {
 	Media      string    `json:"media,omitempty"`
 	State      string    `json:"state"`
 	Message    string    `json:"message,omitempty"`
-	Via        string    `json:"via,omitempty"` // web, api, mcp
+	Via        string    `json:"via,omitempty"` // web, api, mcp, ipp
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }

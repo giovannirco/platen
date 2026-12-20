@@ -64,7 +64,7 @@ type PrintRequest struct {
 	Confirm bool `json:"confirm,omitempty"`
 	// DryRun does everything except printing: it reports pages and sheets.
 	DryRun bool `json:"dry_run,omitempty"`
-	// Via records who asked: web, api or mcp.
+	// Via records who asked: web, api, mcp or ipp.
 	Via string `json:"-"`
 	// Dump, when set, receives the exact bytes that would be sent to the printer
 	// and nothing is printed. It is used by "platen print -dump" and by tests.

@@ -1,5 +1,5 @@
 // Package api serves Platen over HTTP: the REST API, live events, the web
-// interface and the MCP endpoint.
+// interface, the MCP endpoint and the IPP printers.
 package api
 
 import (
@@ -27,6 +27,7 @@ import (
 	"github.com/giovannirco/platen/internal/config"
 	"github.com/giovannirco/platen/internal/hub"
 	"github.com/giovannirco/platen/internal/imageadjust"
+	"github.com/giovannirco/platen/internal/ippserver"
 	"github.com/giovannirco/platen/internal/web"
 )
 
@@ -113,6 +114,13 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/api/", s.authenticate(api))
 	if s.mcp != nil {
 		mux.Handle("/mcp", s.authenticate(s.mcp))
+	}
+	if s.cfg.IPPServer.Enabled {
+		printers := ippserver.New(s.hub, ippserver.Options{AuthRequired: func(r *http.Request) bool {
+			a := accessOf(r)
+			return a != accessTrusted && a != accessOpen
+		}})
+		mux.Handle("/ipp/", s.authenticateIPP(printers.Handler()))
 	}
 	mux.Handle("/", web.Handler())
 
@@ -331,7 +339,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
-		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ipp/") || r.URL.Path == "/mcp" {
 			s.log.Debug("request", "method", r.Method, "path", r.URL.Path, "status", rec.status, "ms", time.Since(start).Milliseconds())
 		}
 	})
@@ -458,6 +466,25 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// authenticateIPP is authenticate for print clients, which know HTTP Basic
+// rather than bearer tokens: any user name, with a token as the password.
+func (s *Server) authenticateIPP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if accessOf(r) == accessDenied && !s.basicToken(r) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="Platen"`)
+			http.Error(w, "an access token is required as the password", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// basicToken reports whether the request carries a valid token as its HTTP Basic password.
+func (s *Server) basicToken(r *http.Request) bool {
+	_, password, ok := r.BasicAuth()
+	return ok && len(s.cfg.Auth.Tokens) > 0 && s.validToken(password)
 }
 
 // maxLoginBody bounds the body of a login, which anyone may send.
