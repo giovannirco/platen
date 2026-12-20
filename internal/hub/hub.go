@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"net/url"
 	"sort"
 	"strings"
@@ -62,7 +61,6 @@ type Hub struct {
 
 	alertMu sync.Mutex
 	alerts  *alertState
-	webhook *http.Client
 }
 
 // retryAfter is how long a device that did not answer is left alone. A printer
@@ -112,7 +110,6 @@ func New(cfg *config.Config, log *slog.Logger) (*Hub, error) {
 		printers: map[string]*printerDev{},
 		scanners: map[string]*scannerDev{},
 		fetcher:  newFetcher(cfg.Fetch, int64(cfg.Limits.MaxUploadMB)<<20),
-		webhook:  &http.Client{Timeout: 10 * time.Second},
 	}
 	for _, p := range cfg.Printers {
 		client, err := ipp.New(p.URI, ipp.Options{InsecureTLS: p.InsecureTLS})
