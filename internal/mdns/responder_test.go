@@ -79,7 +79,10 @@ func (c *memConn) next(t *testing.T) (*Message, net.Addr) {
 }
 
 func newTestResponder(conn *memConn, probeWait time.Duration) *Responder {
-	r := NewResponder(conn, group, Host{Name: "platen", Addrs: []netip.Addr{netip.MustParseAddr("192.168.1.20")}}, []Service{{
+	r := NewResponder(conn, group, Host{
+		Name: "platen", Addrs: []netip.Addr{netip.MustParseAddr("192.168.1.20")},
+		Links: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
+	}, []Service{{
 		Instance: "Inkjet", Type: "_ipp._tcp", Subtypes: []string{"_universal", "_print"}, Port: 8080,
 		Text: []string{"txtvers=1", "rp=ipp/print/inkjet"},
 	}}, nil)
@@ -204,5 +207,45 @@ func TestResponderRenamesOnConflict(t *testing.T) {
 			t.Fatalf("after a conflict the service should be renamed: %+v", m.Answers)
 		}
 		return
+	}
+}
+
+func TestResponderAnswersOnlyItsOwnLink(t *testing.T) {
+	conn := newMemConn()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = newTestResponder(conn, time.Millisecond).Run(ctx) }()
+	for range 5 {
+		conn.next(t)
+	}
+
+	offLink := &net.UDPAddr{IP: net.IPv4(10, 9, 9, 9), Port: 5353}
+	conn.send(t, query("platen.local", TypeA), offLink)
+	conn.send(t, query("Inkjet._ipp._tcp.local", TypeSRV), client)
+	if m, _ := conn.next(t); len(m.Answers) != 1 || m.Answers[0].Type != TypeSRV {
+		t.Fatalf("a query from another network was answered: %+v", m)
+	}
+
+	linkLocal := &net.UDPAddr{IP: net.IPv4(169, 254, 3, 4), Port: 40000}
+	conn.send(t, query("Inkjet._ipp._tcp.local", TypeTXT), linkLocal)
+	if _, to := conn.next(t); to.String() != linkLocal.String() {
+		t.Fatalf("a link-local querier was answered at %v", to)
+	}
+}
+
+func TestReadStopsWhenTheResponderIsDone(t *testing.T) {
+	conn := newMemConn()
+	r := newTestResponder(conn, time.Millisecond)
+	out, done, finished := make(chan received), make(chan struct{}), make(chan struct{})
+	go func() {
+		r.read(out, done)
+		close(finished)
+	}()
+	conn.send(t, query("platen.local", TypeA), client)
+	close(done)
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reader is stuck handing over a packet nobody takes")
 	}
 }
