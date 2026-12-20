@@ -476,6 +476,23 @@ function initPrint() {
 
 const getScanColor = seg($('#scan-color'));
 const getScanDpi = seg($('#scan-dpi'));
+const getScanSource = seg($('#scan-source'), () => renderScanSource());
+const getScanSides = seg($('#scan-sides'));
+
+// scanSource is where the scanner takes the paper from: the choice when it
+// has both a glass and a feeder, otherwise the one it has.
+function scanSource() {
+  const sources = currentScanner()?.sources || [];
+  return sources.length > 1 ? getScanSource() : sources[0];
+}
+
+function renderScanSource() {
+  const s = currentScanner();
+  const sources = s?.sources || [];
+  if (sources.length > 1 && !sources.includes(getScanSource())) setSeg($('#scan-source'), sources[0]);
+  $('#scan-source-wrap').hidden = sources.length < 2;
+  $('#scan-sides-wrap').hidden = !(scanSource() === 'feeder' && s?.feeder_duplex);
+}
 
 function pageSrc(scanId, p, size) {
   const a = p.adjust || {};
@@ -522,6 +539,9 @@ function applyScanSettings(sc, { title = true } = {}) {
   if (sc.scanner && $('#scan-scanner').value !== sc.scanner) { $('#scan-scanner').value = sc.scanner; renderScanners(); }
   setSeg($('#scan-color'), sc.color);
   setSeg($('#scan-dpi'), sc.dpi);
+  if (sc.source) setSeg($('#scan-source'), sc.source);
+  setSeg($('#scan-sides'), sc.duplex ? 'two' : 'one');
+  renderScanSource();
   const paper = $('#scan-paper');
   if (sc.paper && ![...paper.options].some((o) => o.value === sc.paper)) paper.append(h('option', { value: sc.paper }, `${sc.paper} mm`));
   if (sc.paper) paper.value = sc.paper;
@@ -548,7 +568,7 @@ function renderScan() {
   $('#btn-download').href = sc ? `/api/v1/scans/${sc.id}/document` : '#';
   $('#btn-file').hidden = !state.info?.paperless;
   $('#btn-copy').hidden = state.printers.length === 0;
-  for (const el of [...$$('#scan-color button'), ...$$('#scan-dpi button'), $('#scan-paper')]) el.disabled = pages.length > 0;
+  for (const el of [...$$('#scan-color button'), ...$$('#scan-dpi button'), ...$$('#scan-source button'), ...$$('#scan-sides button'), $('#scan-paper')]) el.disabled = pages.length > 0;
   const note = $('#scan-note');
   const filed = sc?.paperless;
   note.hidden = !filed;
@@ -564,7 +584,7 @@ async function doScan(button) {
     try {
       if (!state.scan) {
         state.scan = await api('POST', '/scans', {
-          scanner: $('#scan-scanner').value || '', color: getScanColor(), resolution: Number(getScanDpi()), paper: $('#scan-paper').value, title: $('#scan-title').value.trim(),
+          scanner: $('#scan-scanner').value || '', source: scanSource(), duplex: !$('#scan-sides-wrap').hidden && getScanSides() === 'two', color: getScanColor(), resolution: Number(getScanDpi()), paper: $('#scan-paper').value, title: $('#scan-title').value.trim(),
         });
       } else {
         state.scan = await api('POST', `/scans/${state.scan.id}/pages`);
@@ -674,6 +694,7 @@ function renderScanners() {
     const first = buttons.find((b) => !b.hidden);
     if (first) setSeg($('#scan-dpi'), first.dataset.v);
   }
+  renderScanSource();
   $('#btn-scan').disabled = !s?.online;
   $('#btn-scan').title = s?.online ? '' : t('scanner.unavailable');
 }
