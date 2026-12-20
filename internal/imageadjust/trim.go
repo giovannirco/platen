@@ -17,9 +17,10 @@ const (
 
 // trimBounds finds the document on the scanner background: the largest
 // block of rows and columns that differ from the tone along the edges of
-// the scan. A thin shadow along an edge is ignored, and when the block has
-// the same tone as the edges (a white page on a white lid) there is no
-// border to cut and the whole image is returned.
+// the scan. A thin shadow along an edge is ignored. When the block has the
+// same tone as the edges (a white page on a white lid), or anything outside
+// it but away from the edges differs from them too (text around a photo),
+// there is no border to cut and the whole image is returned.
 func trimBounds(img image.Image) image.Rectangle {
 	b := img.Bounds()
 	small, k := lumaThumb(img, trimSide)
@@ -72,6 +73,12 @@ func documentSpan(profile []float64) (int, int, bool) {
 		last = i
 		if last+1-start > best1-best0 {
 			best0, best1 = start, last+1
+		}
+	}
+	band := max(1, int(float64(n)*trimBand))
+	for i := band; i < n-band; i++ {
+		if (i < best0 || i >= best1) && profile[i] >= peak/4 {
+			return 0, n, false
 		}
 	}
 	return best0, best1, best1-best0 >= int(float64(n)*trimMinSide)
