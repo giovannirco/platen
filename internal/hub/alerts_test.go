@@ -71,7 +71,7 @@ func newAlertFixture(t *testing.T) (*fixture, *receiver) {
 	t.Helper()
 	r := newReceiver(t)
 	f := newFixture(t, func(c *config.Config) {
-		c.Alerts = config.Alerts{WebhookURL: r.URL + "/hook?tpl=yes&m={{.message}}"}
+		c.Alerts = config.Alerts{WebhookURL: r.URL + "/hook?tpl=yes&t={{.printer_name}}&m={{.message}}"}
 	})
 	f.raster.SetSupplies(
 		testutil.Supply{Name: "Black", Type: "ink-cartridge", Color: "#000000", Level: 70, Low: 5},
@@ -112,7 +112,7 @@ func TestAlertsInkCrossingSendsOnce(t *testing.T) {
 		"printer": "inkjet", "printer_name": "Inkjet", "event": "ink_low", "supply": "Cyan", "percent": 12.0,
 		"message": "Cyan ink on Inkjet is at 12%",
 	})
-	if q := r.queries[len(r.queries)-1]; q != "tpl=yes&m={{.message}}" {
+	if q := r.queries[len(r.queries)-1]; q != "tpl=yes&t={{.printer_name}}&m={{.message}}" {
 		t.Errorf("the webhook query changed on its way: %q", q)
 	}
 

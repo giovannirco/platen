@@ -50,6 +50,53 @@ All but `/api/v1/info` are unauthenticated, so do not publish them on the intern
 
 Alert when the host or container is down as well, not only when a device stops answering: a stopped service answers nothing.
 
+## Alerts
+
+Platen can tell you when a printer needs attention. Set a webhook and it posts one JSON message for every change it sees:
+
+```yaml
+alerts:
+  webhook_url: "https://ntfy.sh/my-printer?tpl=yes&t={{.printer_name}}&m={{.message}}"
+  ink_below: 15        # percent; default 15
+  check_every: 10m     # default 10m, at least 1m
+```
+
+| Event | When |
+|---|---|
+| `ink_low` | a supply falls below `ink_below`, or below the level the printer itself calls low |
+| `ink_ok` | that supply is above it again (refilled) |
+| `printer_error` | the printer reports a problem in `printer-state-reasons`, such as `media-jam`, `media-empty`, `cover-open` or `marker-supply-empty` (errors and warnings; reports are ignored) |
+| `printer_error_cleared` | that problem is gone |
+| `printer_offline` | the printer did not answer two checks in a row |
+| `printer_online` | it answers again |
+
+The body is always the same shape; `supply` and `percent` come with ink events, `reason` with error events:
+
+```json
+{"printer":"inkjet","printer_name":"Inkjet","event":"ink_low","supply":"Cyan","percent":12,"message":"Cyan ink on Inkjet is at 12%"}
+```
+
+`message` is a sentence ready to show as a notification. Platen remembers what it reported in `alerts.json` in the data directory, so a restart doesn't send the same alert again. Each alert is tried three times with a 10-second timeout. When the webhook can't be reached, the alert is tried again at the next check, and the failure is logged with the webhook's host only: the address usually carries a secret (an ntfy topic, a Home Assistant webhook id), so keep the configuration file private. Only `platen serve` sends alerts.
+
+**ntfy.** Platen posts JSON, so tell ntfy which fields to show with its message templating: `tpl=yes` and the `m` (message) and `t` (title) query parameters, as in the example above. Quote the URL in YAML. With a self-hosted ntfy, use its address instead of `ntfy.sh`.
+
+**Home Assistant.** Add an automation with a webhook trigger and point `webhook_url` at `http://homeassistant.lan:8123/api/webhook/<webhook_id>`. Platen sends `Content-Type: application/json`, so the body is in `trigger.json`:
+
+```yaml
+triggers:
+  - trigger: webhook
+    webhook_id: platen-printer      # pick a long, unguessable id
+    allowed_methods: [POST]
+    local_only: true                # the default: only accept calls from your network
+actions:
+  - action: notify.notify
+    data:
+      title: "{{ trigger.json.printer_name }}"
+      message: "{{ trigger.json.message }}"
+```
+
+`trigger.json.event` lets one automation react differently, for example only to `ink_low`.
+
 ## Upgrading the binary
 
 The example upgrades a Linux amd64 install that uses `platen.service`, `/usr/local/bin/platen`, `/etc/platen` and `/var/lib/platen`. Adjust the architecture, paths and service name. Stop the service only when no print or scan is in progress. Read the [changelog](../CHANGELOG.md) for upgrade notes first.

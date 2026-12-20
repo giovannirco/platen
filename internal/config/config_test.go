@@ -198,12 +198,12 @@ func TestAllowOpenEnvIsTheSameGate(t *testing.T) {
 }
 
 func TestLoadAlerts(t *testing.T) {
-	cfg, err := Load(write(t, "alerts:\n  webhook_url: 'https://ntfy.sh/my-printer?tpl=yes&m={{.message}}'\n  ink_below: 20\n  check_every: 5m\n"))
+	cfg, err := Load(write(t, "alerts:\n  webhook_url: 'https://ntfy.sh/my-printer?tpl=yes&t={{.printer_name}}&m={{.message}}'\n  ink_below: 20\n  check_every: 5m\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := cfg.Alerts
-	if !a.Enabled() || a.WebhookURL != "https://ntfy.sh/my-printer?tpl=yes&m={{.message}}" || a.InkBelow != 20 || a.CheckEvery != 5*time.Minute {
+	if !a.Enabled() || a.WebhookURL != "https://ntfy.sh/my-printer?tpl=yes&t={{.printer_name}}&m={{.message}}" || a.InkBelow != 20 || a.CheckEvery != 5*time.Minute {
 		t.Errorf("alerts: %+v", a)
 	}
 	cfg, err = Load(write(t, "alerts:\n  webhook_url: http://homeassistant.lan:8123/api/webhook/printer\n"))
