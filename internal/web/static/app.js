@@ -158,6 +158,7 @@ const state = {
   print: { source: 'file', file: null, paperlessId: 0, copies: 1, check: null },
   scan: null,            // the scan being worked on
   page: null,            // id of the page shown on the stage
+  crop: null,            // the crop being drawn: page, rotate and rect in the view
 };
 
 const stateClass = { idle: 'ok', processing: 'busy', stopped: 'bad', completed: 'ok', pending: 'busy', held: 'warn', canceled: 'warn', aborted: 'bad', unknown: '' };
@@ -528,14 +529,13 @@ function renderScanDpi() {
 }
 
 function pageSrc(scanId, p, size) {
-  const a = p.adjust || {};
-  const v = [a.rotate || 0, a.auto_levels ? 1 : 0, a.brightness || 0, a.contrast || 0].join('.');
+  const v = encodeURIComponent(JSON.stringify(p.adjust || {}));
   return `/api/v1/scans/${scanId}/pages/${p.id}/image?size=${size}&v=${v}`;
 }
 
 function pageAdjust() {
   const p = state.scan?.pages.find((x) => x.id === state.page);
-  return { rotate: 0, auto_levels: false, brightness: 0, contrast: 0, ...(p?.adjust || {}) };
+  return { trim: false, deskew: false, rotate: 0, auto_levels: false, brightness: 0, contrast: 0, ...(p?.adjust || {}) };
 }
 
 function showPage(pageId) {
@@ -545,11 +545,15 @@ function showPage(pageId) {
   const page = sc?.pages.find((p) => p.id === pageId);
   img.hidden = !page;
   $('#stage-empty').hidden = !!page;
-  $('#adjust-bar').hidden = !page;
+  $('#adjust-bar').hidden = !page || !!state.crop;
   const src = page ? pageSrc(sc.id, page, 1400) : '';
   if (page && img.getAttribute('src') !== src) img.src = src;
   for (const t of $$('.thumb')) t.setAttribute('aria-current', String(t.dataset.page === pageId));
+  if (state.crop && state.crop.page !== pageId) closeCrop();
   const a = pageAdjust();
+  $('#adj-crop').setAttribute('aria-pressed', String(!!a.crop));
+  $('#adj-trim').setAttribute('aria-pressed', String(a.trim));
+  $('#adj-deskew').setAttribute('aria-pressed', String(a.deskew));
   $('#adj-levels').setAttribute('aria-pressed', String(a.auto_levels));
   $('#adj-brightness').value = a.brightness;
   $('#adj-contrast').value = a.contrast;
@@ -563,6 +567,134 @@ async function adjustPage(change) {
     renderScan();
     refreshScans().catch(() => {});
   } catch (err) { toast(err.message, { bad: true }); }
+}
+
+// ---- crop tool ---------------------------------------------------------------
+//
+// A crop is kept in fractions of the page as scanned, so the tool draws on the
+// scanned original, turned the way the page is shown. The rectangle is drawn
+// in the turned view and turned back when it is applied.
+
+const MIN_CROP = 0.03;
+
+// cropFromView turns a rectangle in a view rotated clockwise by rotate degrees
+// into the same rectangle on the unrotated page.
+function cropFromView(r, rotate) {
+  switch (rotate) {
+    case 90: return { x: r.y, y: 1 - r.x - r.w, w: r.h, h: r.w };
+    case 180: return { x: 1 - r.x - r.w, y: 1 - r.y - r.h, w: r.w, h: r.h };
+    case 270: return { x: 1 - r.y - r.h, y: r.x, w: r.h, h: r.w };
+    default: return { ...r };
+  }
+}
+const cropToView = (r, rotate) => cropFromView(r, (360 - rotate) % 360);
+
+function roundedCrop(r) {
+  const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+  const x = q(r.x), y = q(r.y);
+  return { x, y, w: q(r.x + r.w) - x, h: q(r.y + r.h) - y };
+}
+
+async function openCrop() {
+  const sc = state.scan;
+  const page = sc?.pages.find((p) => p.id === state.page);
+  if (!page) return;
+  const a = pageAdjust();
+  const img = new Image();
+  img.src = `/api/v1/scans/${sc.id}/pages/${page.id}/image?size=1400&original=true`;
+  try { await img.decode(); } catch { toast(t('scan.cropLoadError'), { bad: true }); return; }
+  const turned = a.rotate === 90 || a.rotate === 270;
+  const canvas = $('#crop-canvas');
+  canvas.width = turned ? img.naturalHeight : img.naturalWidth;
+  canvas.height = turned ? img.naturalWidth : img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(a.rotate * Math.PI / 180);
+  ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+  state.crop = { page: page.id, rotate: a.rotate, rect: a.crop ? cropToView(a.crop, a.rotate) : { x: 0, y: 0, w: 1, h: 1 } };
+  $('#crop').hidden = false;
+  $('#crop-bar').hidden = false;
+  $('#adjust-bar').hidden = true;
+  fitCrop();
+}
+
+function closeCrop() {
+  state.crop = null;
+  $('#crop').hidden = true;
+  $('#crop-bar').hidden = true;
+  $('#adjust-bar').hidden = !state.page;
+}
+
+// fitCrop sizes the frame to the page as it fits on the stage, and places
+// the rectangle on it.
+function fitCrop() {
+  if (!state.crop) return;
+  const canvas = $('#crop-canvas');
+  const stage = $('#stage');
+  const scale = Math.min(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
+  const frame = $('#crop-frame');
+  frame.style.width = `${canvas.width * scale}px`;
+  frame.style.height = `${canvas.height * scale}px`;
+  const r = state.crop.rect;
+  Object.assign($('#crop-box').style, { left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` });
+}
+
+function initCropTool() {
+  const frame = $('#crop-frame');
+  let drag = null;
+  const at = (ev) => {
+    const b = frame.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (ev.clientX - b.left) / b.width)), y: Math.min(1, Math.max(0, (ev.clientY - b.top) / b.height)) };
+  };
+  frame.addEventListener('pointerdown', (ev) => {
+    if (!state.crop || ev.button > 0) return;
+    ev.preventDefault();
+    frame.setPointerCapture(ev.pointerId);
+    const p = at(ev);
+    const r = state.crop.rect;
+    const handle = ev.target.dataset.h;
+    if (handle) {
+      drag = { anchor: { x: handle.includes('w') ? r.x + r.w : r.x, y: handle.includes('n') ? r.y + r.h : r.y } };
+    } else if (ev.target === $('#crop-box')) {
+      drag = { move: { dx: p.x - r.x, dy: p.y - r.y } };
+    } else {
+      drag = { anchor: p };
+    }
+  });
+  frame.addEventListener('pointermove', (ev) => {
+    if (!drag || !state.crop) return;
+    const p = at(ev);
+    const r = state.crop.rect;
+    if (drag.move) {
+      r.x = Math.min(1 - r.w, Math.max(0, p.x - drag.move.dx));
+      r.y = Math.min(1 - r.h, Math.max(0, p.y - drag.move.dy));
+    } else {
+      const a = drag.anchor;
+      state.crop.rect = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) };
+    }
+    fitCrop();
+  });
+  const end = () => {
+    if (!drag || !state.crop) return;
+    drag = null;
+    const r = state.crop.rect;
+    if (r.w < MIN_CROP || r.h < MIN_CROP) state.crop.rect = { x: 0, y: 0, w: 1, h: 1 };
+    fitCrop();
+  };
+  frame.addEventListener('pointerup', end);
+  frame.addEventListener('pointercancel', end);
+  window.addEventListener('resize', fitCrop);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && state.crop) closeCrop(); });
+  $('#adj-crop').addEventListener('click', openCrop);
+  $('#crop-cancel').addEventListener('click', closeCrop);
+  $('#crop-whole').addEventListener('click', () => { closeCrop(); adjustPage({ crop: undefined }); });
+  $('#crop-apply').addEventListener('click', () => {
+    const r = state.crop.rect;
+    const whole = r.x <= 0 && r.y <= 0 && r.w >= 1 && r.h >= 1;
+    const crop = whole ? undefined : roundedCrop(cropFromView(r, state.crop.rotate));
+    closeCrop();
+    adjustPage({ crop });
+  });
 }
 
 // applyScanSettings shows the settings a scan was made with, so that a scan
@@ -738,7 +870,10 @@ function initScan() {
   $('#adj-levels').addEventListener('click', () => adjustPage({ auto_levels: !pageAdjust().auto_levels }));
   $('#adj-brightness').addEventListener('change', (ev) => adjustPage({ brightness: Number(ev.target.value) }));
   $('#adj-contrast').addEventListener('change', (ev) => adjustPage({ contrast: Number(ev.target.value) }));
-  $('#adj-reset').addEventListener('click', () => adjustPage({ rotate: 0, auto_levels: false, brightness: 0, contrast: 0 }));
+  $('#adj-trim').addEventListener('click', () => adjustPage({ trim: !pageAdjust().trim }));
+  $('#adj-deskew').addEventListener('click', () => adjustPage({ deskew: !pageAdjust().deskew }));
+  $('#adj-reset').addEventListener('click', () => adjustPage({ crop: undefined, trim: false, deskew: false, rotate: 0, auto_levels: false, brightness: 0, contrast: 0 }));
+  initCropTool();
 }
 
 // ---- data --------------------------------------------------------------------

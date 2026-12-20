@@ -159,11 +159,22 @@
             </div>
             <img id="stage-img" alt="Scanned page" data-i18n-alt="scan.imgAlt" hidden>
             <div class="beam" id="beam" hidden></div>
+            <div class="crop" id="crop" hidden>
+              <div class="crop-frame" id="crop-frame">
+                <canvas id="crop-canvas"></canvas>
+                <div class="crop-box" id="crop-box"><span data-h="nw"></span><span data-h="ne"></span><span data-h="sw"></span><span data-h="se"></span></div>
+              </div>
+            </div>
           </div>
           <div class="adjust-bar" id="adjust-bar" hidden>
             <div class="seg adjust-rotate">
               <button type="button" id="adj-left" title="Rotate left" data-i18n-title="scan.rotateLeft" aria-label="Rotate left" data-i18n-aria-label="scan.rotateLeft">&#8634;</button>
               <button type="button" id="adj-right" title="Rotate right" data-i18n-title="scan.rotateRight" aria-label="Rotate right" data-i18n-aria-label="scan.rotateRight">&#8635;</button>
+            </div>
+            <div class="seg adjust-shape">
+              <button type="button" id="adj-crop" aria-pressed="false" title="Choose the part of the page to keep" data-i18n-title="scan.cropHint" data-i18n="scan.crop">Crop</button>
+              <button type="button" id="adj-trim" aria-pressed="false" title="Cut the scanner background around the page" data-i18n-title="scan.trimHint" data-i18n="scan.trim">Trim</button>
+              <button type="button" id="adj-deskew" aria-pressed="false" title="Straighten a crooked page" data-i18n-title="scan.straightenHint" data-i18n="scan.straighten">Straighten</button>
             </div>
             <div class="seg adjust-levels">
               <button type="button" id="adj-levels" aria-pressed="false" title="Stretch a faint page to black and white" data-i18n-title="scan.enhanceHint" data-i18n="scan.enhance">Enhance</button>
@@ -171,6 +182,12 @@
             <label class="adjust-range"><span data-i18n="scan.brightness">Brightness</span><input type="range" id="adj-brightness" min="-100" max="100" step="5" value="0"></label>
             <label class="adjust-range"><span data-i18n="scan.contrast">Contrast</span><input type="range" id="adj-contrast" min="-100" max="100" step="5" value="0"></label>
             <button class="link-btn" type="button" id="adj-reset" data-i18n="scan.reset">Reset</button>
+          </div>
+          <div class="crop-bar" id="crop-bar" hidden>
+            <span class="crop-help" data-i18n="scan.cropHelp">Drag over the page to choose what to keep.</span>
+            <button class="btn ghost" type="button" id="crop-whole" data-i18n="scan.cropWhole">Whole page</button>
+            <button class="btn ghost" type="button" id="crop-cancel" data-i18n="scan.cropCancel">Cancel</button>
+            <button class="btn primary" type="button" id="crop-apply" data-i18n="scan.cropApply">Crop</button>
           </div>
           <div class="strip" id="strip" aria-label="Pages" data-i18n-aria-label="scan.pagesAria"></div>
         </div>
