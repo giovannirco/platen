@@ -13,8 +13,9 @@ const (
 	// lid's shadow and punch holes sit there.
 	Margin = 0.03
 	// MaxInk is the share of the page that may differ from the paper for the
-	// page to still count as blank.
-	MaxInk = 0.003
+	// page to still count as blank. It is low on purpose: a skipped page is
+	// lost, a kept blank page costs nothing.
+	MaxInk = 0.0005
 	// clearDifference is how far, in levels of brightness, a mark has to be
 	// from the paper to count; paper grain and JPEG noise stay below it.
 	clearDifference = 48

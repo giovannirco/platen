@@ -23,7 +23,7 @@ type scanIn struct {
 	Resolution      int                   `json:"resolution,omitempty" jsonschema:"dots per inch, one of the resolutions list_devices reports for the source in the scanner's sources_detail: 150 for speed, 300 for documents (default), 600 for photos and small print"`
 	Paper           string                `json:"paper,omitempty" jsonschema:"area to scan: a4 (default), letter, legal, a5, 4x6, full, or a size in millimetres such as 100x150"`
 	Title           string                `json:"title,omitempty" jsonschema:"a title for the document, if you already know one"`
-	SkipBlank       bool                  `json:"skip_blank,omitempty" jsonschema:"leave out nearly empty pages, such as the blank backs of one-sided sheets in a two-sided feeder scan; the result says how many were skipped"`
+	SkipBlank       bool                  `json:"skip_blank,omitempty" jsonschema:"leave out nearly empty pages, such as the blank backs of one-sided sheets in a two-sided feeder scan; it errs on keeping pages, but a page with only a tiny mark such as a page number may be skipped; the result says how many were skipped"`
 	AskForMorePages bool                  `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
 	Adjust          *imageadjust.Settings `json:"adjust,omitempty" jsonschema:"crop, trim, straighten, rotate or correct every page as it is scanned; same fields as adjust_scan_page"`
 }

@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"math"
 	"math/rand/v2"
 	"testing"
 
@@ -147,11 +148,11 @@ func TestTinyAndEmptyPicturesAreBlank(t *testing.T) {
 	}
 }
 
-func TestThePageIsBlankBelowThreeInAThousand(t *testing.T) {
+func TestThePageIsBlankBelowFiveInTenThousand(t *testing.T) {
 	for _, c := range []struct {
 		side  int
 		blank bool
-	}{{62, true}, {98, false}} { // about 0.2% and 0.5% of the page within the margin
+	}{{20, true}, {40, false}} { // about 0.03% and 0.1% of the grid the page is reduced to
 		img := a4(white)
 		fill(img, image.Rect(600, 800, 600+c.side, 800+c.side), ink)
 		if got := blankpage.Is(throughJPEG(t, img)); got != c.blank {
@@ -167,5 +168,75 @@ func BenchmarkA4At600Dpi(b *testing.B) {
 	}
 	for b.Loop() {
 		blankpage.Is(img)
+	}
+}
+
+// a4At300 is an A4 page at 300 dpi, 11.8 pixels to the millimetre.
+func a4At300() *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 2480, 3508))
+	draw.Draw(img, img.Bounds(), image.NewUniform(white), image.Point{}, draw.Src)
+	return img
+}
+
+// pen draws a dot of the given width, in pixels, centred on x, y.
+func pen(img draw.Image, x, y, width int, c color.Color) {
+	fill(img, image.Rect(x-width/2, y-width/2, x-width/2+width, y-width/2+width), c)
+}
+
+// writtenLines draws lines of thin handwriting-like letters, 3 mm high.
+func writtenLines(img draw.Image, lines int, c color.Color) {
+	for l := range lines {
+		y := 600 + l*150
+		for x := 300; x < 1300; x += 50 {
+			for dy := range 35 {
+				pen(img, x+dy/3, y+dy, 3, c)
+			}
+			for dx := range 18 {
+				pen(img, x+dx, y+17, 3, c)
+			}
+		}
+	}
+}
+
+func TestSmallMarksOnAPageAreKept(t *testing.T) {
+	signature := a4At300()
+	for x := range 472 { // 40 mm with a 0.5 mm pen
+		pen(signature, 1400+x, 2900+int(25*math.Sin(float64(x)/30)), 6, ink)
+	}
+	stamp := a4At300()
+	blue := color.RGBA{40, 70, 190, 255}
+	frame := image.Rect(1700, 400, 1700+472, 400+177) // 40 x 15 mm
+	for _, side := range []image.Rectangle{
+		{frame.Min, image.Pt(frame.Max.X, frame.Min.Y+5)}, {image.Pt(frame.Min.X, frame.Max.Y-5), frame.Max},
+		{frame.Min, image.Pt(frame.Min.X+5, frame.Max.Y)}, {image.Pt(frame.Max.X-5, frame.Min.Y), frame.Max},
+	} {
+		fill(stamp, side, blue)
+	}
+	for x := frame.Min.X + 40; x < frame.Max.X-40; x += 45 {
+		fill(stamp, image.Rect(x, 460, x+4, 520), blue) // the date's digits
+		fill(stamp, image.Rect(x, 460, x+25, 464), blue)
+	}
+	yellow := a4At300()
+	writtenLines(yellow, 10, color.RGBA{235, 200, 20, 255})
+	pencil := a4At300()
+	writtenLines(pencil, 10, color.Gray{Y: 205})
+	for name, img := range map[string]image.Image{"a 40 mm signature": signature, "a date stamp": stamp, "ten lines of yellow ink": yellow, "ten lines of pencil": pencil} {
+		if blankpage.Is(throughJPEG(t, img)) {
+			t.Errorf("a page with only %s is blank", name)
+		}
+	}
+}
+
+func TestACleanOrDustyPageAt300DpiIsBlank(t *testing.T) {
+	if !blankpage.Is(throughJPEG(t, a4At300())) {
+		t.Error("a clean page is not blank")
+	}
+	dusty := a4At300()
+	rng := rand.New(rand.NewPCG(3, 4))
+	for range 30 {
+		pen(dusty, 200+rng.IntN(2000), 200+rng.IntN(3000), 3, ink)
+	}
+	if !blankpage.Is(throughJPEG(t, dusty)) {
+		t.Error("a page with 30 specks of dust is not blank")
 	}
 }
