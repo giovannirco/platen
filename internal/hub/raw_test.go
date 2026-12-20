@@ -97,8 +97,8 @@ func TestPrintPDFToRawPCLPrinter(t *testing.T) {
 	if n := bytes.Count(job, []byte("\x1b*r1A")); n != 7 {
 		t.Errorf("%d raster pages, want 7 (3 pages, 1 blank back, 3 pages)", n)
 	}
-	if n := bytes.Count(job, []byte("\x1b*r620S")); n != 7 {
-		t.Errorf("%d pages 620 dots wide (A4 at 75 dpi), want 7", n)
+	if n := bytes.Count(job, []byte("\x1b*r584S")); n != 7 {
+		t.Errorf("%d pages 584 dots wide (A4's logical page at 75 dpi), want 7", n)
 	}
 	if h := f.hub.History(1); h[0].ID != res.ID || h[0].State != "completed" || h[0].Printer != "old-laser" {
 		t.Errorf("history: %+v", h[0])
