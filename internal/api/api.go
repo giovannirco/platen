@@ -890,21 +890,34 @@ func (s *Server) finishScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) scanDocument(w http.ResponseWriter, r *http.Request) {
-	sc, err := s.hub.Scan(r.PathValue("id"))
-	if err == nil && (sc.Document == nil || r.URL.Query().Get("format") != "") {
-		sc, err = s.hub.FinishScan(r.PathValue("id"), r.URL.Query().Get("format"))
-	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
 	disposition := "attachment"
 	if r.URL.Query().Get("inline") != "" {
 		disposition = "inline"
 	}
-	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": hub.ScanFilename(sc)}))
-	w.Header().Set("Cache-Control", "no-store")
-	http.ServeFile(w, r, sc.Document.File)
+	switch format := r.URL.Query().Get("format"); format {
+	case "", "pdf":
+		sc, err := s.hub.FinishScan(r.PathValue("id"), "pdf")
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": hub.ScanFilename(sc)}))
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeFile(w, r, sc.Document.File)
+	default:
+		imgs, err := s.hub.ScanImages(r.PathValue("id"), format)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer imgs.Close()
+		w.Header().Set("Content-Type", imgs.ContentType)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": imgs.Filename}))
+		w.Header().Set("Cache-Control", "no-store")
+		if err := imgs.Write(w); err != nil {
+			s.log.Warn("scan download failed", "scan", r.PathValue("id"), "format", format, "error", err)
+		}
+	}
 }
 
 func (s *Server) fileScan(w http.ResponseWriter, r *http.Request) {
