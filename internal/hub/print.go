@@ -208,6 +208,8 @@ type plan struct {
 	scale    int // native / render resolution
 	target   render.Target
 	ranges   [][2]int
+	// actualSize asks the printer to print the pages as they are, unscaled.
+	actualSize bool
 }
 
 func (pl *plan) close() {
@@ -270,6 +272,7 @@ func (h *Hub) printDocument(ctx context.Context, dev *printerDev, attrs *ipp.Pri
 		return nil, err
 	}
 	defer pl.close()
+	pl.actualSize = req.Layout == "id-card"
 	// Check the same loaded bytes that submission will use, rather than doing
 	// a separate dry run which would fetch mutable sources again.
 	if req.ExpectedFingerprint != "" && req.ExpectedFingerprint != pl.fingerprint() {
@@ -639,6 +642,9 @@ func (h *Hub) submit(ctx context.Context, pl *plan) (*ipp.Job, error) {
 	}
 	if pl.color != "auto" {
 		jr.ColorMode = pl.color
+	}
+	if pl.actualSize {
+		jr.Scaling = "none"
 	}
 	// A whole job gets a generous but finite time.
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)

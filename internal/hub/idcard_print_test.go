@@ -117,3 +117,21 @@ func TestIDCardCopyConfirmsTheSamePage(t *testing.T) {
 		t.Fatalf("confirmed copy: %v", err)
 	}
 }
+
+func TestIDCardCopyAsksThePrinterNotToScale(t *testing.T) {
+	f := newFixture(t, nil)
+	id := scanCard(t, f, 2)
+	if _, err := f.hub.Print(context.Background(), hub.PrintRequest{Printer: "laser", Source: hub.Source{ScanID: id}, Layout: "id-card"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.hub.Print(context.Background(), hub.PrintRequest{Printer: "laser", Source: hub.Source{ScanID: id}}); err != nil {
+		t.Fatal(err)
+	}
+	jobs := f.pdf.Jobs()
+	if jobs[0].Format != "application/pdf" || jobs[0].Attrs["print-scaling"] != "none" {
+		t.Errorf("an ID card copy must print at actual size: %s %v", jobs[0].Format, jobs[0].Attrs)
+	}
+	if _, set := jobs[1].Attrs["print-scaling"]; set {
+		t.Errorf("an ordinary copy keeps the printer's scaling: %v", jobs[1].Attrs)
+	}
+}
