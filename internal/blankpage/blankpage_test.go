@@ -101,6 +101,21 @@ func TestOneLineOfTextIsNotBlank(t *testing.T) {
 	}
 }
 
+func TestThinLinesAreNotBlank(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 2480, 3508)) // A4 at 300 dpi
+	for i := range img.Pix {
+		img.Pix[i] = 245
+	}
+	for i := range 20 {
+		for x := 300; x < 2200; x++ {
+			img.SetGray(x, 400+100*i, color.Gray{Y: 40}) // one pixel high, 0.5% of the page in all
+		}
+	}
+	if blankpage.Is(img) {
+		t.Error("a page of thin lines is blank")
+	}
+}
+
 func TestAPageFullOfTextIsNotBlank(t *testing.T) {
 	img := a4(white)
 	for y := 150; y < 1600; y += 30 {

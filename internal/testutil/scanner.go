@@ -71,6 +71,9 @@ type Scanner struct {
 	// BlankPages are the positions in each job, starting at 1, of pages that
 	// come out as empty paper.
 	BlankPages []int
+	// CutPages are the positions in each job of pages whose picture breaks
+	// off halfway: the header reads, the image does not decode.
+	CutPages []int
 }
 
 type fakeJob struct {
@@ -219,6 +222,10 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 			job.left--
 			job.sent++
 			w.Header().Set("Content-Type", "image/jpeg")
+			if slices.Contains(s.CutPages, job.sent) {
+				_, _ = w.Write(job.page[:len(job.page)/2])
+				return
+			}
 			if slices.Contains(s.BlankPages, job.sent) {
 				_, _ = w.Write(job.blank)
 				return

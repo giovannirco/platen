@@ -1092,12 +1092,52 @@ func TestAScanOfOnlyBlankPagesFails(t *testing.T) {
 	f.scanner.Feeder = true
 	f.scanner.FeederPages = 2
 	f.scanner.BlankPages = []int{1, 2}
+	events, cancel := f.hub.Subscribe()
+	defer cancel()
 	_, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75, SkipBlank: true})
 	if err == nil || !strings.Contains(err.Error(), "blank") || !strings.Contains(err.Error(), "2") {
 		t.Fatalf("err = %v, want an error that says the 2 pages were blank", err)
 	}
 	if scans, _ := f.hub.Scans(10); len(scans) != 0 {
 		t.Errorf("an empty scan was kept: %+v", scans)
+	}
+	for len(events) > 0 {
+		if e := <-events; e.Type == "scan" {
+			t.Errorf("a scan that was then deleted was announced: %s", e.Data)
+		}
+	}
+}
+
+func TestAContinuedScanOfOnlyBlankPagesFailsAndKeepsTheScan(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	f.scanner.BlankPages = []int{2}
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75, SkipBlank: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.scanner.BlankPages = []int{1, 2}
+	if _, err := f.hub.ScanNextPage(ctx, sc.ID); err == nil || !strings.Contains(err.Error(), "blank") || strings.Contains(err.Error(), "skip_blank off") {
+		t.Errorf("err = %v, want an error that says the pages were blank", err)
+	}
+	if sc, err = f.hub.Scan(sc.ID); err != nil || len(sc.Pages) != 1 || sc.SkippedBlank != 3 {
+		t.Errorf("scan after the blank run: %+v %v", sc, err)
+	}
+}
+
+func TestSkipBlankKeepsAPageItCannotDecode(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	f.scanner.CutPages = []int{2}
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75, SkipBlank: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.Pages) != 2 || sc.SkippedBlank != 0 {
+		t.Errorf("%d pages, %d skipped: a page that can't be checked is kept as it is without skip_blank", len(sc.Pages), sc.SkippedBlank)
 	}
 }
 
