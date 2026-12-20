@@ -162,6 +162,9 @@ type Scan struct {
 	Color   string `json:"color"` // color or gray
 	DPI     int    `json:"dpi"`
 	Paper   string `json:"paper"`
+	// SkipBlank leaves out nearly empty pages; SkippedBlank counts them.
+	SkipBlank    bool `json:"skip_blank,omitempty"`
+	SkippedBlank int  `json:"skipped_blank,omitempty"`
 	// Adjust is applied to every page scanned into this scan.
 	Adjust    *imageadjust.Settings `json:"adjust,omitempty"`
 	Pages     []ScanPage            `json:"pages"`
