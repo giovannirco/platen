@@ -57,6 +57,10 @@ type Host struct {
 	// Name is the host name without ".local".
 	Name  string
 	Addrs []netip.Addr
+	// Links are the networks of the interface the services are announced on.
+	// Queries from elsewhere, other than link-local addresses, get no answer
+	// (RFC 6762 section 11).
+	Links []netip.Prefix
 }
 
 // TTLs recommended by RFC 6762: records that name a host change with the
@@ -104,8 +108,9 @@ type received struct {
 // device uses, announces the services and answers queries until ctx ends.
 // Then it announces that the services are gone and closes the socket.
 func (r *Responder) Run(ctx context.Context) error {
-	packets := make(chan received, 16)
-	go r.read(packets)
+	packets, done := make(chan received, 16), make(chan struct{})
+	go r.read(packets, done)
+	defer close(done)
 	defer r.conn.Close()
 
 	if err := r.probe(ctx, packets); err != nil {
@@ -139,7 +144,8 @@ func (r *Responder) Run(ctx context.Context) error {
 	}
 }
 
-func (r *Responder) read(out chan<- received) {
+// read hands the packets received to out until the socket is closed or done is.
+func (r *Responder) read(out chan<- received, done <-chan struct{}) {
 	defer close(out)
 	buf := make([]byte, 9000)
 	for {
@@ -154,7 +160,11 @@ func (r *Responder) read(out chan<- received) {
 		if err != nil {
 			continue
 		}
-		out <- received{m, from}
+		select {
+		case out <- received{m, from}:
+		case <-done:
+			return
+		}
 	}
 }
 
@@ -286,6 +296,9 @@ func (r *Responder) answer(p received) {
 	if p.msg.Response || len(p.msg.Questions) == 0 {
 		return
 	}
+	if udp, ok := p.from.(*net.UDPAddr); !ok || !r.onLink(udp.AddrPort().Addr().Unmap()) {
+		return
+	}
 	all := r.records()
 	var answers []Record
 	for _, q := range p.msg.Questions {
@@ -334,6 +347,11 @@ func (r *Responder) answer(p received) {
 	if err := r.send(reply, to); err != nil {
 		r.log.Warn("could not answer an mDNS query", "error", err)
 	}
+}
+
+// onLink reports whether a querier is on the link the services are announced on.
+func (r *Responder) onLink(a netip.Addr) bool {
+	return a.IsLinkLocalUnicast() || slices.ContainsFunc(r.host.Links, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 // known reports whether the querier listed rec among the answers it already
