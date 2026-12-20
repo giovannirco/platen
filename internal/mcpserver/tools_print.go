@@ -28,7 +28,7 @@ type printerOut struct {
 	State        string   `json:"state,omitempty" jsonschema:"idle, processing or stopped"`
 	StateReasons []string `json:"state_reasons,omitempty" jsonschema:"why the printer is not idle, e.g. media-empty, marker-supply-low"`
 	MakeAndModel string   `json:"make_and_model,omitempty"`
-	QueuedJobs   *int     `json:"queued_jobs,omitempty" jsonschema:"jobs waiting on the printer; absent for raw printers"`
+	QueuedJobs   *int     `json:"queued_jobs,omitempty" jsonschema:"jobs waiting on the printer; always present for IPP printers, absent for raw printers"`
 	Ink          []inkOut `json:"ink,omitempty" jsonschema:"ink or toner supplies"`
 	PaperLoaded  []string `json:"paper_loaded,omitempty" jsonschema:"paper sizes the printer reports as loaded"`
 	CanDuplex    bool     `json:"can_duplex"`
@@ -48,14 +48,17 @@ type inkOut struct {
 
 func toPrinterOut(p hub.PrinterStatus) printerOut {
 	out := printerOut{ID: p.ID, Name: p.Name, Default: p.Default, Online: p.Online, Error: p.Error, Summary: p.Summary, AdminURL: p.AdminURL, Kind: p.Kind, Language: p.Language}
+	if p.Kind != "raw" {
+		queued := 0
+		if p.Printer != nil {
+			queued = p.QueuedJobs
+		}
+		out.QueuedJobs = &queued
+	}
 	if p.Printer == nil {
 		return out
 	}
 	out.State, out.StateReasons, out.MakeAndModel = p.State, p.StateReasons, p.MakeAndModel
-	if p.Kind != "raw" {
-		queued := p.QueuedJobs
-		out.QueuedJobs = &queued
-	}
 	out.PaperLoaded = p.MediaLabels
 	out.NativePDF = p.Supports("application/pdf")
 	for _, sides := range p.Sides {

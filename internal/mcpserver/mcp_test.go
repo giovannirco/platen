@@ -575,3 +575,13 @@ func TestRawPrinterKindAndLanguage(t *testing.T) {
 		t.Errorf("text: %s", textOf(res))
 	}
 }
+
+func TestOfflineIPPPrinterKeepsQueuedJobs(t *testing.T) {
+	f := newFixture(t)
+	f.printer.Down.Store(true)
+	cs := connect(t, f, nil)
+	_, out := call(t, cs, "printer_status", map[string]any{"printer": "inkjet"})
+	if out["online"] != false || out["queued_jobs"] != float64(0) || out["kind"] != "ipp" {
+		t.Errorf("offline printer: %v", out)
+	}
+}
