@@ -44,6 +44,7 @@ Three things were missing at my house:
 - Flatbed and document feeder (two-sided when the feeder can), colour or gray, every resolution the scanner reports for the glass and for the feeder, common paper sizes or a custom area.
 - Skip blank pages in feeder scans, such as the empty backs of one-sided sheets scanned two-sided; the scan says how many were left out.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
+- Save a scan as a PDF, or as JPEG or PNG pictures: one picture for one page, a ZIP with a picture per page for more. Paperless always gets the PDF.
 - Crop a page (drag a rectangle in the page view), trim the scanner background around it, straighten a crooked page, rotate it and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
 - Photocopy: scan, then print.
 - Two-sided copy: a two-sided feeder scan prints front and back on each sheet when the printer prints both sides. Platen counts the blank pages it leaves out but not where they were, so a scan with skipped blank pages or an odd number of pages is copied one-sided, and the copy view says why.
@@ -224,6 +225,7 @@ curl -X POST http://platen.lan:8080/api/v1/printers/inkjet/test-page
 id=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"resolution":300}' \
      http://platen.lan:8080/api/v1/scans | jq -r .id)
 curl -OJ http://platen.lan:8080/api/v1/scans/$id/document
+curl -OJ "http://platen.lan:8080/api/v1/scans/$id/document?format=png"   # or jpeg
 
 # File it in Paperless
 curl -X POST -H 'Content-Type: application/json' \
