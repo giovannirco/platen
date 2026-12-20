@@ -477,7 +477,7 @@ function initPrint() {
 const getScanColor = seg($('#scan-color'));
 const getScanDpi = seg($('#scan-dpi'));
 const getScanSource = seg($('#scan-source'), () => renderScanSource());
-const getScanSides = seg($('#scan-sides'));
+const getScanSides = seg($('#scan-sides'), () => renderScanSource());
 
 // scanSource is where the scanner takes the paper from: the choice when it
 // has both a glass and a feeder, otherwise the one it has.
@@ -492,6 +492,39 @@ function renderScanSource() {
   if (sources.length > 1 && !sources.includes(getScanSource())) setSeg($('#scan-source'), sources[0]);
   $('#scan-source-wrap').hidden = sources.length < 2;
   $('#scan-sides-wrap').hidden = !(scanSource() === 'feeder' && s?.feeder_duplex);
+  renderScanDpi();
+}
+
+// scanSourceDetail is what the chosen source offers; a two-sided feeder scan
+// may offer less than a one-sided one.
+function scanSourceDetail() {
+  const d = currentScanner()?.sources_detail || {};
+  if (scanSource() !== 'feeder') return d.flatbed;
+  return (!$('#scan-sides-wrap').hidden && getScanSides() === 'two' && d.feeder_duplex) || d.feeder;
+}
+
+const NAMED_DPI = [150, 300, 600];
+
+// renderScanDpi offers every resolution of the chosen source. The choice is
+// kept while the source offers it, otherwise the one nearest to 300 dpi is
+// taken. An open scan shows the resolution it was made with.
+function renderScanDpi() {
+  const el = $('#scan-dpi');
+  const offered = scanSourceDetail()?.resolutions?.length ? scanSourceDetail().resolutions : NAMED_DPI;
+  const want = state.scan?.dpi;
+  const values = want && !offered.includes(want) ? [...offered, want].sort((a, b) => a - b) : offered;
+  const key = `${getLocale()}:${values.join(',')}`;
+  const current = Number(getScanDpi());
+  if (el.dataset.values !== key) {
+    el.dataset.values = key;
+    const disabled = (state.scan?.pages || []).length > 0;
+    el.replaceChildren(...values.map((dpi) => h('button', {
+      type: 'button', 'data-v': String(dpi), disabled,
+      title: NAMED_DPI.includes(dpi) ? t(`scan.dpi.${dpi}.title`) : null,
+    }, NAMED_DPI.includes(dpi) ? t(`scan.dpi.${dpi}`) : t('scanner.dpiValue', { dpi }))));
+  }
+  const nearest = values.reduce((a, b) => (Math.abs(b - 300) < Math.abs(a - 300) ? b : a));
+  setSeg(el, want || (values.includes(current) ? current : nearest));
 }
 
 function pageSrc(scanId, p, size) {
@@ -538,7 +571,6 @@ function applyScanSettings(sc, { title = true } = {}) {
   if (!sc) return;
   if (sc.scanner && $('#scan-scanner').value !== sc.scanner) { $('#scan-scanner').value = sc.scanner; renderScanners(); }
   setSeg($('#scan-color'), sc.color);
-  setSeg($('#scan-dpi'), sc.dpi);
   if (sc.source) setSeg($('#scan-source'), sc.source);
   setSeg($('#scan-sides'), sc.duplex ? 'two' : 'one');
   renderScanSource();
@@ -687,13 +719,6 @@ function renderScanners() {
   sel.replaceChildren(...state.scanners.map((s) => h('option', { value: s.id, selected: keep ? s.id === keep : s.default }, s.name + (s.online ? '' : t('print.printer.offline')))));
   $('#scan-scanner-wrap').hidden = state.scanners.length < 2;
   const s = currentScanner();
-  const buttons = $$('#scan-dpi button');
-  for (const b of buttons) b.hidden = !!s?.resolutions?.length && !s.resolutions.includes(Number(b.dataset.v));
-  // A pressed choice the scanner doesn't offer gives way to the first it does.
-  if (!buttons.some((b) => !b.hidden && b.getAttribute('aria-pressed') === 'true')) {
-    const first = buttons.find((b) => !b.hidden);
-    if (first) setSeg($('#scan-dpi'), first.dataset.v);
-  }
   renderScanSource();
   $('#btn-scan').disabled = !s?.online;
   $('#btn-scan').title = s?.online ? '' : t('scanner.unavailable');
