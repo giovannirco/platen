@@ -69,9 +69,12 @@ const retryAfter = 5 * time.Second
 
 type printerDev struct {
 	cfg    config.Printer
-	client *ipp.Client
+	client *ipp.Client // nil for a raw printer
+	// jobMu keeps the jobs of a raw printer from mixing on the wire.
+	jobMu sync.Mutex
 
 	mu       sync.Mutex
+	model    string // a raw USB printer's make and model, once known
 	attrs    *ipp.Printer
 	fetched  time.Time
 	lastErr  error
@@ -112,6 +115,12 @@ func New(cfg *config.Config, log *slog.Logger) (*Hub, error) {
 		fetcher:  newFetcher(cfg.Fetch, int64(cfg.Limits.MaxUploadMB)<<20),
 	}
 	for _, p := range cfg.Printers {
+		if p.Raw != nil {
+			dev := &printerDev{cfg: p}
+			dev.readModel()
+			h.printers[p.ID] = dev
+			continue
+		}
 		client, err := ipp.New(p.URI, ipp.Options{InsecureTLS: p.InsecureTLS})
 		if err != nil {
 			return nil, fmt.Errorf("printer %s: %w", p.ID, err)
@@ -187,6 +196,10 @@ type PrinterStatus struct {
 	Error  string `json:"error,omitempty"`
 	// Summary is one sentence a person or a model can read.
 	Summary string `json:"summary"`
+	// Kind is "ipp", or "raw" for a printer Platen sends jobs to without IPP.
+	Kind string `json:"kind"`
+	// Language is what a raw printer is sent: pcl, postscript or escpos.
+	Language string `json:"language,omitempty"`
 	*ipp.Printer
 	// MediaLabels gives short names for the paper sizes the printer reports as loaded.
 	MediaLabels []string `json:"media_labels,omitempty"`
@@ -220,6 +233,9 @@ func (h *Hub) printerIDs() []string {
 
 // attributes returns the printer's attributes, at most maxAge old.
 func (p *printerDev) attributes(ctx context.Context, maxAge time.Duration) (*ipp.Printer, error) {
+	if p.cfg.Raw != nil {
+		return p.rawAttributes(), nil
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.attrs != nil && time.Since(p.fetched) < maxAge {
@@ -252,7 +268,10 @@ func (p *printerDev) known() (*ipp.Printer, error) {
 }
 
 func (h *Hub) printerStatus(ctx context.Context, p *printerDev, maxAge time.Duration) PrinterStatus {
-	st := PrinterStatus{ID: p.cfg.ID, Name: p.cfg.Name, Default: p.cfg.Default}
+	st := PrinterStatus{ID: p.cfg.ID, Name: p.cfg.Name, Default: p.cfg.Default, Kind: "ipp"}
+	if raw := p.cfg.Raw; raw != nil {
+		st.Kind, st.Language = "raw", raw.Language
+	}
 	attrs, err := p.attributes(ctx, maxAge)
 	if err != nil {
 		st.Error = err.Error()
@@ -278,6 +297,12 @@ func (h *Hub) printerStatus(ctx context.Context, p *printerDev, maxAge time.Dura
 		st.AdminURL = u.String()
 	}
 	st.Summary = summarize(p.cfg.Name, attrs)
+	if p.cfg.Raw != nil {
+		st.Summary = rawSummary(p.cfg)
+	}
+	if isRoll(p.cfg) {
+		st.MediaLabels = []string{rollMedia(p.cfg.Raw).Label()}
+	}
 	return st
 }
 
@@ -331,6 +356,9 @@ func (h *Hub) IdentifyPrinter(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if p.cfg.Raw != nil {
+		return notForRaw(p, "making it flash")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	return p.client.Identify(ctx)
@@ -341,6 +369,9 @@ func (h *Hub) QueueJobs(ctx context.Context, id, which string, limit int) ([]ipp
 	p, err := h.printer(id)
 	if err != nil {
 		return nil, err
+	}
+	if p.cfg.Raw != nil {
+		return nil, notForRaw(p, "reading its queue")
 	}
 	if which != "completed" {
 		which = "not-completed"

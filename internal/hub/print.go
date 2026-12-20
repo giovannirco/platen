@@ -27,6 +27,7 @@ import (
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 
+	"github.com/giovannirco/platen/internal/config"
 	"github.com/giovannirco/platen/internal/ipp"
 	"github.com/giovannirco/platen/internal/pdfw"
 	"github.com/giovannirco/platen/internal/raster"
@@ -223,13 +224,14 @@ func (pl *plan) close() {
 func (pl *plan) fingerprint() string {
 	settings, _ := json.Marshal(struct {
 		Printer, URI, Title, Kind, Strategy, Format, RasterBack string
+		Raw                                                     *config.RawPrinter
 		Pages                                                   []int
 		Copies, Native, Scale                                   int
 		Media                                                   ipp.Media
 		Duplex, Color, Quality                                  string
 		Target                                                  render.Target
 	}{
-		Printer: pl.dev.cfg.ID, URI: pl.dev.cfg.URI, Title: pl.title, Kind: pl.doc.kind,
+		Printer: pl.dev.cfg.ID, URI: pl.dev.cfg.URI, Raw: pl.dev.cfg.Raw, Title: pl.title, Kind: pl.doc.kind,
 		Strategy: pl.strategy, Format: pl.format, RasterBack: pl.attrs.RasterBack,
 		Pages: pl.pages, Copies: pl.copies, Native: pl.native, Scale: pl.scale,
 		Media: pl.media, Duplex: pl.duplex, Color: pl.color, Quality: pl.quality, Target: pl.target,
@@ -327,9 +329,13 @@ func (h *Hub) printDocument(ctx context.Context, dev *printerDev, attrs *ipp.Pri
 		h.log.Warn("could not record print job", "error", err)
 	}
 	h.events.publish("job", rec.ID, rec)
-	go h.watchJob(dev, rec.ID, job.ID)
-
 	res.ID, res.PrinterJobID, res.State = rec.ID, job.ID, job.State
+	if dev.cfg.Raw != nil {
+		res.Message = fmt.Sprintf("Sent %q to %s: %d page(s) on %d sheet(s) of %s. The printer has received all of it.",
+			pl.title, dev.cfg.Name, len(pl.pages)*pl.copies, pl.sheets, pl.media.Label())
+		return res, nil
+	}
+	go h.watchJob(dev, rec.ID, job.ID)
 	res.Message = fmt.Sprintf("Sent %q to %s: %d page(s) on %d sheet(s) of %s (printer job %d, %s).",
 		pl.title, dev.cfg.Name, len(pl.pages)*pl.copies, pl.sheets, pl.media.Label(), job.ID, job.State)
 	return res, nil
@@ -348,11 +354,18 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		return nil, invalid("the printer prints at most %d copies per job", attrs.MaxCopies)
 	}
 
-	media, err := printMedia(attrs, req.Media)
-	if err != nil {
-		return nil, err
+	if isRoll(dev.cfg) {
+		if strings.TrimSpace(req.Media) != "" {
+			return nil, invalid("%s prints on a roll; leave the paper size out", dev.cfg.Name)
+		}
+		pl.media = rollMedia(dev.cfg.Raw)
+	} else {
+		media, err := printMedia(attrs, req.Media)
+		if err != nil {
+			return nil, err
+		}
+		pl.media = media
 	}
-	pl.media = media
 
 	// Sides.
 	switch strings.ToLower(req.Duplex) {
@@ -380,6 +393,9 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 	default:
 		return nil, invalid("color %q: use auto, color or monochrome", req.Color)
 	}
+	if dev.cfg.Raw != nil && !dev.cfg.Raw.Color {
+		pl.gray = true
+	}
 
 	// Quality.
 	switch strings.ToLower(req.Quality) {
@@ -397,6 +413,8 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		pl.gray, raster = false, true // the printer only takes colour raster; it still prints gray via print-color-mode
 	}
 	switch {
+	case dev.cfg.Raw != nil:
+		pl.strategy, pl.format = "raw", rawFormats[dev.cfg.Raw.Language]
 	case doc.kind == "pdf" && attrs.Supports("application/pdf"):
 		pl.strategy, pl.format = "passthrough", "application/pdf"
 	case doc.kind == "jpeg" && attrs.Supports("image/jpeg") && pl.duplex == "off" &&
@@ -415,7 +433,9 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 
 	// Resolution.
 	pl.native, pl.scale = 300, 1
-	if pl.strategy == "raster" {
+	if pl.strategy == "raw" {
+		pl.native = dev.cfg.Raw.DPI
+	} else if pl.strategy == "raster" {
 		pl.native, pl.scale = pickResolution(attrs.RasterDPI, pl.quality)
 	} else if pl.quality == "draft" {
 		pl.native = 150
@@ -423,8 +443,13 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		pl.native = 600
 	}
 	renderDPI := pl.native / pl.scale
-	w, hgt := media.Pixels(renderDPI)
+	w, hgt := pl.media.Pixels(renderDPI)
 	pl.target = render.Target{Width: w, Height: hgt, Gray: pl.gray, Margin: renderDPI * 5 / 25, Fill: req.Fill} // 5 mm
+	if isRoll(dev.cfg) {
+		// A roll has no fixed length; text pages get the proportions of A4.
+		dots := dev.cfg.Raw.DotWidth()
+		pl.target.Width, pl.target.Height, pl.target.Margin = dots, dots*297/210, 0
+	}
 
 	// Open the document and count its pages.
 	switch doc.kind {
@@ -455,6 +480,9 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 	case "text":
 		t := pl.target
 		t.Margin = renderDPI * 12 / 25 // 12 mm
+		if isRoll(dev.cfg) {
+			t.Margin = renderDPI * 2 / 25
+		}
 		layout, err := render.LayoutText(string(doc.data), t, renderDPI, render.TextOptions{})
 		if err != nil {
 			return nil, invalid("the text can't be laid out: %v", err)
@@ -489,7 +517,7 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			pl.strategy, pl.format = "raster", "image/pwg-raster"
 			pl.native, pl.scale = pickResolution(attrs.RasterDPI, pl.quality)
 			renderDPI = pl.native / pl.scale
-			w, hgt = media.Pixels(renderDPI)
+			w, hgt = pl.media.Pixels(renderDPI)
 			pl.target = render.Target{Width: w, Height: hgt, Gray: pl.gray, Fill: req.Fill}
 		default:
 			pl.close()
@@ -637,6 +665,9 @@ func pageRanges(pages []int) [][2]int {
 }
 
 func (h *Hub) submit(ctx context.Context, pl *plan) (*ipp.Job, error) {
+	if pl.strategy == "raw" {
+		return h.sendRaw(ctx, pl)
+	}
 	jr := ipp.JobRequest{
 		Name: pl.title, Format: pl.format, Copies: pl.copies, Sides: pl.sides, Quality: pl.quality, Media: pl.media.Name,
 	}
@@ -696,6 +727,8 @@ func (h *Hub) encode(ctx context.Context, pl *plan, w io.Writer) error {
 		return err
 	case "raster":
 		return h.writeRaster(ctx, pl, w)
+	case "raw":
+		return h.writeRaw(ctx, pl, w)
 	case "pdf":
 		var pages []pdfw.Page
 		for _, idx := range pl.pages {
@@ -805,6 +838,9 @@ func (h *Hub) CancelJob(ctx context.Context, id string) (store.PrintJob, error) 
 	if err != nil {
 		return rec, err
 	}
+	if dev.cfg.Raw != nil {
+		return rec, notForRaw(dev, "canceling a job")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	if err := dev.client.CancelJob(ctx, rec.PrinterJob); err != nil {
@@ -819,6 +855,9 @@ func (h *Hub) CancelQueueJob(ctx context.Context, printer string, printerJob int
 	dev, err := h.printer(printer)
 	if err != nil {
 		return err
+	}
+	if dev.cfg.Raw != nil {
+		return notForRaw(dev, "canceling a queued job")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
