@@ -108,8 +108,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, s.maxDocument()+maxMessage)
+	head := &io.LimitedReader{R: body, N: maxMessage}
 	var msg goipp.Message
-	if err := msg.DecodeEx(body, goipp.DecoderOptions{}); err != nil {
+	if err := msg.DecodeEx(head, goipp.DecoderOptions{}); err != nil {
+		if head.N == 0 {
+			http.Error(w, fmt.Sprintf("the IPP message is larger than %d KB", maxMessage>>10), http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "the IPP message can't be read: "+err.Error(), http.StatusBadRequest)
 		return
 	}

@@ -612,3 +612,25 @@ func TestPrintJobRefusesARasterClaimingHugePages(t *testing.T) {
 		t.Errorf("refusing took %s", d)
 	}
 }
+
+func TestOversizedAttributesAreRefused(t *testing.T) {
+	f := newFixture(t, nil)
+	req := f.request(goipp.OpGetPrinterAttributes, "inkjet")
+	values := make([]goipp.Value, 40000)
+	for i := range values {
+		values[i] = goipp.String("x")
+	}
+	req.Operation.Add(goipp.MakeAttr("requested-attributes", goipp.TagKeyword, values[0], values[1:]...))
+	body, err := req.EncodeBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Post(f.uri("inkjet"), goipp.ContentType, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("an IPP message of %d KB: HTTP %d", len(body)>>10, resp.StatusCode)
+	}
+}
