@@ -237,3 +237,22 @@ func TestLoadRejectsBadAlerts(t *testing.T) {
 		}
 	}
 }
+
+func TestAlertsWebhookFromTheEnvironment(t *testing.T) {
+	t.Setenv("PLATEN_ALERTS_WEBHOOK_URL", "https://ntfy.example.net/from-env")
+	cfg, err := Load(write(t, "alerts:\n  webhook_url: https://ntfy.sh/from-file\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Alerts.WebhookURL != "https://ntfy.example.net/from-env" {
+		t.Errorf("the environment did not override the file: %q", cfg.Alerts.WebhookURL)
+	}
+	cfg, err = Load("")
+	if err != nil || !cfg.Alerts.Enabled() || cfg.Alerts.WebhookURL != "https://ntfy.example.net/from-env" || cfg.Alerts.InkBelow != 15 {
+		t.Errorf("alerts from the environment alone: %+v %v", cfg.Alerts, err)
+	}
+	t.Setenv("PLATEN_ALERTS_WEBHOOK_URL", "ftp://env-secret.example.net/x")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "alerts.webhook_url") || strings.Contains(err.Error(), "env-secret") {
+		t.Errorf("a bad webhook from the environment: %v", err)
+	}
+}
