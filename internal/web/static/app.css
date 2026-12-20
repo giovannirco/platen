@@ -269,6 +269,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .actions.after { margin-top: 10px; }
 .actions.after .btn { flex: 1 1 140px; }
+.actions.after select { width: auto; flex: 0 0 auto; }
 .note { margin: 14px 0 0; color: var(--muted); font-size: .92rem; }
 .note a { font-weight: 650; }
 

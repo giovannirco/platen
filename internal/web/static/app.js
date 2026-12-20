@@ -772,7 +772,7 @@ function renderScan() {
   showPage(pages.some((p) => p.id === state.page) ? state.page : pages.at(-1)?.id || null);
   $('#btn-scan').textContent = pages.length ? t('scan.addPage') : t('scan.button');
   $('#scan-after').hidden = pages.length === 0;
-  $('#btn-download').href = sc ? `/api/v1/scans/${sc.id}/document` : '#';
+  $('#btn-download').href = sc ? documentHref(sc.id) : '#';
   $('#btn-file').hidden = !state.info?.paperless;
   $('#btn-copy').hidden = state.printers.length === 0;
   renderCopyMode();
@@ -787,6 +787,13 @@ function renderScan() {
     note.replaceChildren(filed.status === 'success' ? t('scan.filed') : filed.status === 'failure' ? t('scan.refused', { message: filed.message }) : filed.status === 'unknown' ? `${filed.message}. ` : t('scan.importing'),
       filed.url ? h('a', { href: filed.url, target: '_blank', rel: 'noopener' }, t('scan.openDoc')) : '');
   }
+}
+
+// documentHref downloads a scan in the chosen format: a PDF, or pictures
+// (one, or a ZIP of one per page).
+function documentHref(id) {
+  const format = $('#scan-format').value;
+  return `/api/v1/scans/${id}/document` + (format === 'pdf' ? '' : `?format=${format}`);
 }
 
 async function doScan(button) {
@@ -919,6 +926,7 @@ function initScan() {
   });
   $('#scan-title').addEventListener('change', () => saveTitle().catch((err) => toast(err.message, { bad: true })));
   $('#btn-download').addEventListener('click', () => { saveTitle().catch(() => {}); });
+  $('#scan-format').addEventListener('change', () => { if (state.scan) $('#btn-download').href = documentHref(state.scan.id); });
   $('#adj-left').addEventListener('click', () => adjustPage({ rotate: (pageAdjust().rotate + 270) % 360 }));
   $('#adj-right').addEventListener('click', () => adjustPage({ rotate: (pageAdjust().rotate + 90) % 360 }));
   $('#adj-levels').addEventListener('click', () => adjustPage({ auto_levels: !pageAdjust().auto_levels }));
