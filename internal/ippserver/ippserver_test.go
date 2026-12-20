@@ -226,10 +226,19 @@ func TestGetPrinterAttributes(t *testing.T) {
 	}
 	for _, name := range []string{"media-col-database", "media-col-default", "media-size-supported", "printer-resolution-supported",
 		"printer-up-time", "printer-state-reasons", "printer-is-accepting-jobs", "copies-supported", "print-quality-default",
-		"print-color-mode-default", "media-top-margin-supported", "printer-device-id", "job-creation-attributes-supported"} {
+		"print-color-mode-default", "media-top-margin-supported", "printer-device-id", "job-creation-attributes-supported",
+		"color-supported", "finishings-default", "finishings-supported", "output-bin-default", "output-bin-supported",
+		"page-ranges-supported", "preferred-attributes-supported", "media-source-supported", "media-type-supported",
+		"multiple-operation-time-out-action", "print-content-optimize-default", "print-content-optimize-supported",
+		"print-rendering-intent-default", "print-rendering-intent-supported", "printer-config-change-date-time",
+		"printer-geo-location", "printer-get-attributes-supported", "printer-organization", "printer-organizational-unit",
+		"printer-state-change-date-time", "printer-state-change-time"} {
 		if find(a, name) == nil {
 			t.Errorf("%s is missing", name)
 		}
+	}
+	if v := find(a, "orientation-requested-default"); len(v) != 1 || v[0].T != goipp.TagEnum {
+		t.Errorf("orientation-requested-default must be an enum: %v", v)
 	}
 	if n := len(find(a, "media-col-database")); n != 4 {
 		t.Errorf("media-col-database has %d entries, want one per paper size", n)
@@ -273,6 +282,14 @@ func TestPrintJob(t *testing.T) {
 	read, err := f.client(t, "laser").Job(ctx, 1)
 	if err != nil || read.Name != "Report" || read.User != "platen" {
 		t.Errorf("Get-Job-Attributes: %+v, %v", read, err)
+	}
+	attrs := f.request(goipp.OpGetJobAttributes, "laser")
+	attrs.Operation.Add(goipp.MakeAttr("job-id", goipp.TagInteger, goipp.Integer(1)))
+	m := f.send(t, "laser", attrs, nil)
+	for _, name := range []string{"time-at-creation", "time-at-processing", "time-at-completed", "job-printer-up-time"} {
+		if find(m.Job, name) == nil {
+			t.Errorf("job attribute %s is missing", name)
+		}
 	}
 	if _, err := f.client(t, "laser").Job(ctx, 99); err == nil {
 		t.Error("an unknown job must be an error")
@@ -392,6 +409,12 @@ func TestCreateJobSendDocumentAndCancel(t *testing.T) {
 	}
 
 	second := create()
+	mine := f.request(goipp.OpGetJobs, "laser")
+	mine.Operation[3] = goipp.MakeAttr("requesting-user-name", goipp.TagName, goipp.String("bob"))
+	mine.Operation.Add(goipp.MakeAttr("my-jobs", goipp.TagBoolean, goipp.Boolean(true)))
+	if m := f.send(t, "laser", mine, nil); len(m.Groups) > 1 {
+		t.Errorf("my-jobs for another user lists %d groups", len(m.Groups))
+	}
 	jobs, err := c.Jobs(context.Background(), "not-completed", 0)
 	if err != nil || len(jobs) != 2 {
 		t.Fatalf("Get-Jobs: %+v, %v", jobs, err)
@@ -487,6 +510,16 @@ func TestBadRequests(t *testing.T) {
 	req.Version = goipp.MakeVersion(3, 0)
 	if m := f.send(t, "inkjet", req, nil); status(m) != goipp.StatusErrorVersionNotSupported {
 		t.Errorf("IPP/3.0: %s", status(m))
+	}
+	req = f.request(goipp.OpGetPrinterAttributes, "inkjet")
+	req.RequestID = 0
+	if m := f.send(t, "inkjet", req, nil); status(m) != goipp.StatusErrorBadRequest {
+		t.Errorf("request-id 0: %s", status(m))
+	}
+	req = f.request(goipp.OpGetPrinterAttributes, "inkjet")
+	req.Operation = req.Operation[:2]
+	if m := f.send(t, "inkjet", req, nil); status(m) != goipp.StatusErrorBadRequest {
+		t.Errorf("no printer-uri: %s", status(m))
 	}
 	req = goipp.NewRequest(goipp.MakeVersion(2, 0), goipp.OpGetPrinterAttributes, 9)
 	if m := f.send(t, "inkjet", req, nil); status(m) != goipp.StatusErrorBadRequest {

@@ -31,6 +31,7 @@ type job struct {
 	platenID string // the job in Platen's history, once printed
 	state    string // pending, canceled or aborted while there is no platenID
 	message  string
+	finished time.Time
 }
 
 // jobStates are the IPP job-state values.
@@ -82,66 +83,86 @@ func (s *Server) lookup(r *request) (*job, error) {
 func (s *Server) finish(j *job, state, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	j.state, j.message = state, message
+	j.state, j.message, j.finished = state, message, time.Now()
 }
 
 // localState is the state of a job that has not been printed. A job that
 // waited too long for its document is aborted. s.mu must be held.
 func (s *Server) localState(j *job) string {
 	if j.state == "pending" && !j.received && time.Since(j.created) > documentTimeout {
-		j.state, j.message = "aborted", "no document arrived"
+		j.state, j.message, j.finished = "aborted", "no document arrived", time.Now()
 	}
 	return j.state
 }
 
-// state returns the IPP job state, its reasons and a message.
-func (s *Server) state(j *job) (state string, reasons []string, message string) {
+// status is how a job stands.
+type status struct {
+	state   string
+	reason  string
+	message string
+	// processing and completed are when the job reached those states, or zero.
+	processing, completed time.Time
+}
+
+func (st status) done() bool { return jobStates[st.state] >= 7 }
+
+// status returns the job's IPP state, from Platen's history once it is printed.
+func (s *Server) status(j *job) status {
 	s.mu.Lock()
 	platenID := j.platenID
-	if platenID == "" {
-		state, message = s.localState(j), j.message
-		if state == "pending" && j.received {
-			state = "processing"
-		}
+	st := status{state: s.localState(j), message: j.message, completed: j.finished}
+	if st.state == "pending" && j.received {
+		st.state = "processing"
 	}
 	s.mu.Unlock()
 	if platenID != "" {
 		rec, err := s.hub.Job(platenID)
-		state, message = rec.State, rec.Message
-		if err != nil || jobStates[state] == 0 {
-			// Platen lost track of the job (it reports "unknown"); the printer
-			// has long finished it.
-			return "completed", []string{"job-completed-with-warnings"}, message
+		st = status{state: rec.State, message: rec.Message, processing: rec.CreatedAt}
+		if err != nil || jobStates[st.state] == 0 {
+			st.state, st.reason = "completed", "job-completed-with-warnings"
+		}
+		if st.done() {
+			st.completed = rec.UpdatedAt
 		}
 	}
-	reason := map[string]string{
-		"pending": "job-queued", "held": "job-hold-until-specified", "processing": "job-printing", "stopped": "printer-stopped",
-		"canceled": "job-canceled-by-user", "aborted": "aborted-by-system", "completed": "job-completed-successfully",
-	}[state]
-	if state == "pending" && platenID == "" {
-		reason = "job-incoming"
+	if st.reason == "" {
+		st.reason = map[string]string{
+			"pending": "job-queued", "held": "job-hold-until-specified", "processing": "job-printing", "stopped": "printer-stopped",
+			"canceled": "job-canceled-by-user", "aborted": "aborted-by-system", "completed": "job-completed-successfully",
+		}[st.state]
 	}
-	return state, []string{reason}, message
+	if st.state == "pending" && platenID == "" {
+		st.reason = "job-incoming"
+	}
+	return st
 }
 
 // addJobAttributes writes a job's attributes; names limits them (nil is all).
 func (s *Server) addJobAttributes(r *request, g *goipp.Attributes, j *job, names []string) {
-	state, reasons, message := s.state(j)
+	st := s.status(j)
 	up := func(t time.Time) goipp.Integer { return goipp.Integer(max(int(t.Sub(s.started).Seconds()), 0) + 1) }
+	upOrNone := func(name string, t time.Time) goipp.Attribute {
+		if t.IsZero() {
+			return goipp.MakeAttr(name, goipp.TagNoValue, goipp.Void{})
+		}
+		return goipp.MakeAttr(name, goipp.TagInteger, up(t))
+	}
 	all := goipp.Attributes{
 		goipp.MakeAttr("job-id", goipp.TagInteger, goipp.Integer(j.id)),
 		goipp.MakeAttr("job-uri", goipp.TagURI, goipp.String(r.printerURI()+"/"+strconv.Itoa(j.id))),
 		goipp.MakeAttr("job-printer-uri", goipp.TagURI, goipp.String(r.printerURI())),
 		goipp.MakeAttr("job-name", goipp.TagName, goipp.String(orDefault(j.name, "Untitled"))),
 		goipp.MakeAttr("job-originating-user-name", goipp.TagName, goipp.String(orDefault(j.user, "anonymous"))),
-		goipp.MakeAttr("job-state", goipp.TagEnum, goipp.Integer(jobStates[state])),
-		goipp.MakeAttr("job-state-reasons", goipp.TagKeyword, goipp.String(reasons[0])),
+		goipp.MakeAttr("job-state", goipp.TagEnum, goipp.Integer(jobStates[st.state])),
+		goipp.MakeAttr("job-state-reasons", goipp.TagKeyword, goipp.String(st.reason)),
 		goipp.MakeAttr("job-printer-up-time", goipp.TagInteger, up(time.Now())),
 		goipp.MakeAttr("time-at-creation", goipp.TagInteger, up(j.created)),
+		upOrNone("time-at-processing", st.processing),
+		upOrNone("time-at-completed", st.completed),
 		goipp.MakeAttr("date-time-at-creation", goipp.TagDateTime, goipp.Time{Time: j.created}),
 	}
-	if message != "" {
-		all = append(all, goipp.MakeAttr("job-state-message", goipp.TagText, goipp.String(truncate(message, 255))))
+	if st.message != "" {
+		all = append(all, goipp.MakeAttr("job-state-message", goipp.TagText, goipp.String(truncate(st.message, 255))))
 	}
 	for _, a := range all {
 		if names == nil || contains(names, a.Name) {
