@@ -107,3 +107,18 @@ func TestEachCutFollowsItsCopy(t *testing.T) {
 		t.Fatalf("bands %d, cuts %v", len(bands), cuts)
 	}
 }
+
+func TestBlankRowsAtTheBottomAreLeftOut(t *testing.T) {
+	page := stripes(64, 40)
+	clear(page.Pix[10*page.Stride:])
+	blank := &dither.Bitmap{Width: 64, Height: 30, Stride: 8, Pix: make([]byte, 240)}
+	var buf bytes.Buffer
+	w := NewWriter(&buf)
+	w.WritePage(page)
+	w.WritePage(blank)
+	w.Close()
+	bands, _ := parse(t, buf.Bytes())
+	if len(bands) != 1 || bands[0].rows != 10 {
+		t.Fatalf("bands %+v, want one of 10 rows", bands)
+	}
+}

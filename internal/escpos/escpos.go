@@ -7,6 +7,7 @@ package escpos
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 
 	"github.com/giovannirco/platen/internal/dither"
@@ -28,10 +29,15 @@ func NewWriter(w io.Writer) *Writer {
 	return ew
 }
 
-// WritePage prints a bitmap. Its width is the printer's dot width.
+// WritePage prints a bitmap. Its width is the printer's dot width. Blank rows
+// at the bottom are left out, so that no roll is wasted on them.
 func (w *Writer) WritePage(b *dither.Bitmap) error {
-	for top := 0; top < b.Height; top += maxBand {
-		rows := min(maxBand, b.Height-top)
+	height := b.Height
+	for height > 0 && len(bytes.TrimLeft(b.Row(height-1), "\x00")) == 0 {
+		height--
+	}
+	for top := 0; top < height; top += maxBand {
+		rows := min(maxBand, height-top)
 		w.w.Write([]byte{0x1D, 'v', '0', 0, byte(b.Stride), byte(b.Stride >> 8), byte(rows), byte(rows >> 8)})
 		if _, err := w.w.Write(b.Pix[top*b.Stride : (top+rows)*b.Stride]); err != nil {
 			return err
