@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/giovannirco/platen/internal/config"
@@ -38,6 +39,10 @@ type Server struct {
 	mcp       http.Handler
 	hosts     map[string]bool
 	cookieKey []byte
+
+	probeMu  sync.Mutex
+	probed   *hub.CheckResult
+	probedAt time.Time
 }
 
 // New returns a Server. mcp is the handler for the MCP endpoint and may be nil.
@@ -216,6 +221,11 @@ func (s *Server) classify(r *http.Request) access {
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a := s.classify(r)
+		if a == accessOpen && !probePath(r.URL.Path) && forwarded(r) {
+			writeError(w, http.StatusForbidden, "proxied_open",
+				"Platen runs without access tokens, which is only safe for clients on this machine, but this request came through a proxy. Set auth.tokens or auth.trusted_networks to serve it through a proxy.")
+			return
+		}
 		if (a == accessOpen || a == accessTrusted) && !probePath(r.URL.Path) && !s.knownHost(r.Host) {
 			writeError(w, http.StatusMisdirectedRequest, "unknown_host",
 				fmt.Sprintf("Platen was reached as %q, which it does not know. Set server.base_url to this address or add the name to server.allowed_hosts. Requests that carry an access token are not checked.", hostName(r.Host)))
@@ -223,6 +233,16 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), accessKey{}, a)))
 	})
+}
+
+// forwarded reports whether a request says it was passed on by a proxy.
+func forwarded(r *http.Request) bool {
+	for _, name := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP"} {
+		if r.Header.Get(name) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func probePath(path string) bool {
@@ -371,19 +391,35 @@ func (s *Server) hasToken(r *http.Request) bool {
 	return false
 }
 
-// sessionValue is an HMAC of the bearer token. The cookie is not the token, so
-// a leaked cookie cannot be replayed as Authorization: Bearer.
-func (s *Server) sessionValue(token string) string {
+// sessionMaxAge is how long a session cookie signs in, checked by Platen and
+// not only by the browser.
+const sessionMaxAge = 180 * 24 * time.Hour
+
+// sessionValue is the time the session began and an HMAC of it with the bearer
+// token. The cookie is not the token, so a leaked cookie cannot be replayed as
+// Authorization: Bearer, and it stops working after sessionMaxAge.
+func (s *Server) sessionValue(token string, issued time.Time) string {
 	mac := hmac.New(sha256.New, s.cookieKey)
-	_, _ = mac.Write([]byte("platen-session-v1\x00"))
-	_, _ = mac.Write([]byte(token))
-	return hex.EncodeToString(mac.Sum(nil))
+	_, _ = fmt.Fprintf(mac, "platen-session-v2\x00%d\x00%s", issued.Unix(), token)
+	return strconv.FormatInt(issued.Unix(), 10) + "." + hex.EncodeToString(mac.Sum(nil))
 }
 
 func (s *Server) validSession(value string) bool {
+	stamp, _, found := strings.Cut(value, ".")
+	if !found {
+		return false
+	}
+	unix, err := strconv.ParseInt(stamp, 10, 64)
+	if err != nil {
+		return false
+	}
+	issued := time.Unix(unix, 0)
+	if age := time.Since(issued); age < -time.Minute || age > sessionMaxAge {
+		return false
+	}
 	ok := false
 	for _, t := range s.cfg.Auth.Tokens {
-		if subtle.ConstantTimeCompare([]byte(s.sessionValue(t)), []byte(value)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(s.sessionValue(t, issued)), []byte(value)) == 1 {
 			ok = true
 		}
 	}
@@ -422,10 +458,14 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 	})
 }
 
+// maxLoginBody bounds the body of a login, which anyone may send.
+const maxLoginBody = 4 << 10
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Token string `json:"token"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
 	if !readJSON(w, r, &body) {
 		return
 	}
@@ -439,8 +479,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: s.sessionValue(body.Token), Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: s.externalHTTPS(r), MaxAge: 180 * 24 * 3600,
+		Name: cookieName, Value: s.sessionValue(body.Token, time.Now()), Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Secure: s.externalHTTPS(r), MaxAge: int(sessionMaxAge.Seconds()),
 	})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -503,6 +543,10 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("the request body is larger than %d bytes", tooLarge.Limit))
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "invalid", "request body: "+err.Error())
 		return false
 	}
