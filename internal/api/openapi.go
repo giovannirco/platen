@@ -144,7 +144,7 @@ func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {
 				"ScanRequest": object(m{"scanner": str, "source": m{"type": "string", "enum": []string{"flatbed", "feeder"}}, "duplex": boolean,
 					"color": m{"type": "string", "enum": []string{"color", "gray"}}, "resolution": m{"type": "integer", "default": 300, "description": "One of the resolutions the scanner reports for the source in sources_detail."},
 					"paper": m{"type": "string", "description": "a4, letter, legal, a5, full or WxH in millimetres.", "default": "a4"}, "title": str,
-					"skip_blank": m{"type": "boolean", "description": "Leave out nearly empty pages (fewer than 0.3% of the page, without a 3% margin, differs from the paper). Kept when the scan is continued. Fails when every page is blank."},
+					"skip_blank": m{"type": "boolean", "description": "Leave out nearly empty pages: fewer than 0.05% of the page, without a 3% margin, differs from the paper. Errs on keeping pages; a page with only a tiny mark, such as a page number, may still be skipped. Kept when the scan is continued. Fails when every page is blank."},
 					"adjust":     ref("Adjust")}),
 				"Adjust": object(m{"crop": m{"type": "object", "description": "Keep this part of the scanned page, in fractions of its width and height, before any rotation. w and h are more than 0.02 and the rectangle stays within the page.",
 					"properties": m{"x": fraction, "y": fraction, "w": fraction, "h": fraction}, "required": []string{"x", "y", "w", "h"}},
