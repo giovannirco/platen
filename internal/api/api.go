@@ -850,7 +850,11 @@ func (s *Server) adjustPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) pageImage(w http.ResponseWriter, r *http.Request) {
-	data, err := s.hub.PageImage(r.PathValue("id"), r.PathValue("page"), queryInt(r, "size", 0))
+	image := s.hub.PageImage
+	if r.URL.Query().Get("original") == "true" {
+		image = s.hub.OriginalPageImage
+	}
+	data, err := image(r.PathValue("id"), r.PathValue("page"), queryInt(r, "size", 0))
 	if err != nil {
 		s.fail(w, r, err)
 		return

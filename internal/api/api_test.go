@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"image/jpeg"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -640,6 +641,27 @@ func TestAdjustScanPage(t *testing.T) {
 	}
 	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/pages/pg_nope/adjust", map[string]any{"rotate": 90}); status != 404 {
 		t.Errorf("unknown page: %d", status)
+	}
+	crop := map[string]any{"crop": map[string]any{"x": 0, "y": 0, "w": 0.5, "h": 0.5}, "trim": true, "deskew": true}
+	status, sc = f.do(t, "POST", "/api/v1/scans/"+id+"/pages/"+page["id"].(string)+"/adjust", crop)
+	if status != 200 {
+		t.Fatalf("crop: %d %v", status, sc)
+	}
+	got = sc["pages"].([]any)[0].(map[string]any)
+	if adj, _ := got["adjust"].(map[string]any); adj["trim"] != true || adj["deskew"] != true || adj["crop"].(map[string]any)["w"] != 0.5 || got["width"].(float64) > w.(float64)/2+1 {
+		t.Errorf("crop: %v", got)
+	}
+	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/pages/"+page["id"].(string)+"/adjust", map[string]any{"crop": map[string]any{"x": 0.9, "y": 0, "w": 0.5, "h": 1}}); status != 400 {
+		t.Errorf("crop off the page: %d", status)
+	}
+	resp, err := http.Get(f.srv.URL + "/api/v1/scans/" + id + "/pages/" + page["id"].(string) + "/image?original=true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := jpeg.DecodeConfig(resp.Body)
+	resp.Body.Close()
+	if err != nil || float64(cfg.Width) != w.(float64) || float64(cfg.Height) != h.(float64) {
+		t.Errorf("original image: %+v, %v", cfg, err)
 	}
 }
 
