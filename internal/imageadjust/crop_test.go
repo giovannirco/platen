@@ -11,12 +11,12 @@ func TestCropCutsTheFractionsOfThePage(t *testing.T) {
 		name string
 		img  image.Image
 	}{
-		{"gray", grayRamp(1000, 800, 0, 255)},
-		{"rgba", marked(1000, 800)},
+		{"gray", grayRamp(500, 400, 0, 255)},
+		{"rgba", marked(500, 400)},
 	} {
 		out := Apply(tc.img, Settings{Crop: Rect{X: 0.1, Y: 0.05, W: 0.8, H: 0.9}})
-		if b := out.Bounds(); b.Dx() != 800 || b.Dy() != 720 {
-			t.Errorf("%s: size %v, want 800x720", tc.name, b)
+		if b := out.Bounds(); b.Dx() != 400 || b.Dy() != 360 {
+			t.Errorf("%s: size %v, want 400x360", tc.name, b)
 		}
 	}
 }
@@ -69,8 +69,8 @@ func TestValidateCrop(t *testing.T) {
 	}
 }
 
-func TestCropIsNotZero(t *testing.T) {
-	for _, s := range []Settings{{Crop: Rect{W: 0.5, H: 0.5}}} {
+func TestNewSettingsAreNotZero(t *testing.T) {
+	for _, s := range []Settings{{Crop: Rect{W: 0.5, H: 0.5}}, {Trim: true}} {
 		if s.IsZero() {
 			t.Errorf("%+v is zero", s)
 		}
