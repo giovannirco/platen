@@ -102,6 +102,7 @@ type printIn struct {
 	Media   string `json:"media,omitempty" jsonschema:"paper size: a4, letter, legal, a5, 4x6, 5x7; leave empty for what the printer has loaded"`
 	Pages   string `json:"pages,omitempty" jsonschema:"pages to print, for example 1-3,5; leave empty for all pages"`
 	Fill    bool   `json:"fill,omitempty" jsonschema:"for pictures: cover the whole sheet, cropping what does not fit"`
+	Layout  string `json:"layout,omitempty" jsonschema:"id-card prints a scan_id of exactly 2 pages, the front and the back of a card, on one page at actual size; leave empty otherwise"`
 	DryRun  bool   `json:"dry_run,omitempty" jsonschema:"only report how many pages and sheets the job takes; nothing is printed"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"set to true only after the person agreed to a job above the sheet threshold"`
 }
@@ -204,12 +205,15 @@ func (s *server) addPrintTools(srv *mcp.Server) {
 	printSchema.Properties["color"].Enum = []any{"auto", "color", "monochrome"}
 	printSchema.Properties["quality"].Enum = []any{"draft", "normal", "high"}
 	printSchema.Properties["copies"].Minimum = jsonschema.Ptr(1.0)
+	printSchema.Properties["layout"].Enum = []any{"id-card"}
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:  "print_document",
 		Title: "Print a document",
 		Description: "Print a document on paper. Give exactly one source: url, paperless_document_id, scan_id, text, file_path or content_base64. " +
 			"PDF, JPEG, PNG and plain text work on every printer; Platen converts them when the printer can't read them itself. " +
+			"To copy a scan, pass its scan_id: with duplex long-edge, a two-sided feeder scan prints front and back on each sheet; " +
+			"with layout id-card, a scan of the front and the back of a card prints on one page at actual size. " +
 			"This uses real paper and ink, so print only what the person asked for. Use dry_run first for anything large. " +
 			"Jobs above the sheet threshold need the person's agreement.",
 		// It can download the document from any web address it is given.
@@ -254,7 +258,7 @@ func (s *server) addPrintTools(srv *mcp.Server) {
 func (s *server) printDocument(ctx context.Context, req *mcp.CallToolRequest, in printIn) (*mcp.CallToolResult, *hub.PrintResult, error) {
 	pr := hub.PrintRequest{
 		Printer: in.Printer, Title: in.Title, Copies: in.Copies, Duplex: in.Duplex, Color: in.Color, Quality: in.Quality,
-		Media: in.Media, Pages: in.Pages, Fill: in.Fill, DryRun: in.DryRun, Via: "mcp",
+		Media: in.Media, Pages: in.Pages, Fill: in.Fill, Layout: in.Layout, DryRun: in.DryRun, Via: "mcp",
 		Source: hub.Source{
 			URL: in.URL, PaperlessID: in.PaperlessDocumentID, ScanID: in.ScanID, Text: in.Text, Path: in.FilePath,
 			Base64: in.ContentBase64, Name: in.Filename,
