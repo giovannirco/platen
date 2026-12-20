@@ -93,3 +93,27 @@ func TestPDFPageOrderOnPassthroughPrinter(t *testing.T) {
 		}
 	})
 }
+
+func TestTwoSidedFeederScanCopiesBackToBack(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 4
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75, Paper: "4x6"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sc.Duplex || len(sc.Pages) != 4 {
+		t.Fatalf("two-sided scan: duplex %t, %d pages", sc.Duplex, len(sc.Pages))
+	}
+	res, err := f.hub.Print(ctx, hub.PrintRequest{Source: hub.Source{ScanID: sc.ID}, Duplex: "long-edge", Quality: "draft"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Pages != 4 || res.Sheets != 2 || res.Duplex != "long-edge" {
+		t.Errorf("fronts and backs on two sheets: %+v", res)
+	}
+	if job := f.raster.Jobs()[0]; job.Attrs["sides"] != "two-sided-long-edge" {
+		t.Errorf("sides: %v", job.Attrs)
+	}
+}
