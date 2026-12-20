@@ -27,7 +27,8 @@ const (
 	idleTimeout       = 2 * time.Minute
 )
 
-// cmdServe runs the web interface, the REST API and the MCP endpoint.
+// cmdServe runs the web interface, the REST API, the MCP endpoint and, when
+// enabled, the IPP printers and their mDNS announcement.
 func cmdServe(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	cfgPath := fs.String("config", "", "configuration file")
@@ -80,9 +81,20 @@ func cmdServe(ctx context.Context, args []string) error {
 		"tokens", len(cfg.Auth.Tokens), "trusted_networks", cfg.Auth.TrustedNetworks, "alerts", cfg.Alerts.Enabled())
 	logOpenAuth(log, cfg)
 	logInsecureTLS(log, cfg)
+	if cfg.IPPServer.Enabled {
+		log.Info("serving the printers over IPP", "uris", printerURIs(cfg))
+	}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
+	var advertised <-chan struct{}
+	if cfg.IPPServer.Advertise {
+		advertised, err = advertise(ctx, h, ln.Addr().(*net.TCPAddr).Port, log)
+		if err != nil {
+			srv.Close()
+			return err
+		}
+	}
 	select {
 	case err := <-errCh:
 		return err
@@ -93,6 +105,12 @@ func cmdServe(ctx context.Context, args []string) error {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	if advertised != nil {
+		select {
+		case <-advertised:
+		case <-shutdownCtx.Done():
+		}
 	}
 	return nil
 }
