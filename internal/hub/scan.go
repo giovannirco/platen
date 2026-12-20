@@ -39,8 +39,9 @@ type ScanRequest struct {
 	Paper string `json:"paper,omitempty"`
 	// Title names the scan.
 	Title string `json:"title,omitempty"`
-	// Adjust rotates or corrects every page scanned into this scan. The
-	// scanned original of each page is kept, so it can be adjusted again.
+	// Adjust crops, trims, straightens, rotates or corrects every page scanned
+	// into this scan. The scanned original of each page is kept, so it can be
+	// adjusted again.
 	Adjust *imageadjust.Settings `json:"adjust,omitempty"`
 	Via    string                `json:"-"`
 }
@@ -310,9 +311,9 @@ func (h *Hub) Scan(id string) (*store.Scan, error) {
 // Scans lists scan sessions, newest first.
 func (h *Hub) Scans(limit int) ([]*store.Scan, error) { return h.store.Scans(limit) }
 
-// AdjustScanPage rotates or corrects one page of a scan. The settings always
-// apply to the page as scanned, not to an earlier adjustment, and zero settings
-// restore it.
+// AdjustScanPage crops, trims, straightens, rotates or corrects one page of a
+// scan. The settings always apply to the page as scanned, not to an earlier
+// adjustment, and zero settings restore it.
 func (h *Hub) AdjustScanPage(id, pageID string, adj imageadjust.Settings) (*store.Scan, error) {
 	if err := adj.Validate(); err != nil {
 		return nil, invalid("%v", err)
