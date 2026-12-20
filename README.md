@@ -36,6 +36,7 @@ Three things were missing at my house:
 - Ink or toner levels, paper and printer state. Activity shows the jobs waiting at each printer, including those sent from other computers, and can cancel them.
 - **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.
+- **Alerts**: a webhook (ntfy, Home Assistant, ...) when ink runs low or is refilled, when a printer jams, runs out of paper or opens a cover, and when it goes offline. See [Alerts](docs/deployment.md#alerts).
 
 **Scan**
 
