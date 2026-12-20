@@ -115,3 +115,20 @@ func abs(n int) int {
 	}
 	return n
 }
+
+func TestTestPageAdminURLIsWhatThePrinterReports(t *testing.T) {
+	f := newFixture(t, nil)
+	f.raster.MoreInfo = "http://printer.local/maintenance"
+	f.pdf.MoreInfo = "javascript:alert(1)"
+	printers := f.hub.Printers(context.Background())
+	if got := printers[0].AdminURL; got != "http://printer.local/maintenance" {
+		t.Errorf("admin_url %q", got)
+	}
+	if got := printers[1].AdminURL; got != "" {
+		t.Errorf("a link that is not http(s) must not be offered: %q", got)
+	}
+	g := newFixture(t, nil)
+	if got := g.hub.Printers(context.Background())[0].AdminURL; got != "" {
+		t.Errorf("no printer-more-info, yet admin_url %q", got)
+	}
+}
