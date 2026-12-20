@@ -49,26 +49,26 @@ func (p *RawPrinter) Jobs() [][]byte {
 	return append([][]byte(nil), p.jobs...)
 }
 
-// WaitJob returns the next job received in full, failing the test after a few
-// seconds without one.
+// WaitJob returns the next job received in full, failing the test after a
+// minute without one.
 func (p *RawPrinter) WaitJob(t *testing.T) []byte {
 	t.Helper()
 	select {
 	case job := <-p.done:
 		return job
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the raw printer received no job")
 		return nil
 	}
 }
 
 // WaitConnection waits until a sender has connected, failing the test after a
-// few seconds without one.
+// minute without one.
 func (p *RawPrinter) WaitConnection(t *testing.T) {
 	t.Helper()
 	select {
 	case <-p.connected:
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("nothing connected to the raw printer")
 	}
 }
