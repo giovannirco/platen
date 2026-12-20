@@ -303,3 +303,30 @@ func TestRawJobOutlivesTheRequest(t *testing.T) {
 		t.Errorf("printer got %d complete pages of 6, ending % x", n, job[max(0, len(job)-8):])
 	}
 }
+
+func TestAlertsSkipRawPrinters(t *testing.T) {
+	r := newReceiver(t)
+	f := newRawFixture(t, func(c *config.Config) { c.Alerts = config.Alerts{WebhookURL: r.URL + "/hook"} })
+	for range 3 {
+		f.hub.CheckAlerts(context.Background())
+	}
+	for _, a := range r.take() {
+		switch a["printer"] {
+		case "inkjet", "laser":
+		default:
+			t.Errorf("alert about a raw printer: %v", a)
+		}
+	}
+}
+
+func TestTestPageOnRawPrinter(t *testing.T) {
+	f := newRawFixture(t, nil)
+	res, err := f.hub.PrintTestPage(context.Background(), hub.TestPageRequest{Printer: "old-laser", Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := f.laser.WaitJob(t)
+	if res.State != "completed" || !bytes.HasPrefix(job, []byte("\x1bE")) || bytes.Count(job, []byte("\x1b*r1A")) != 1 {
+		t.Errorf("test page: %+v, %d bytes", res, len(job))
+	}
+}

@@ -57,6 +57,9 @@ func TestRawPrinterBusyWithAnotherJob(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Error("the second job waited for the stuck one instead of answering busy")
 	}
+	if _, err := f.hub.PrintTestPage(context.Background(), hub.TestPageRequest{Printer: "usb"}); !errors.Is(err, hub.ErrPrinterBusy) {
+		t.Errorf("test page while a job is stuck: got %v, want busy", err)
+	}
 	if _, err := io.Copy(io.Discard, reader); err != nil {
 		t.Fatal(err)
 	}
