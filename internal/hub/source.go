@@ -23,6 +23,7 @@ import (
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/giovannirco/platen/internal/config"
+	"github.com/giovannirco/platen/internal/render"
 )
 
 // Source says where the document to print comes from. Exactly one field group is used.
@@ -48,10 +49,12 @@ type Source struct {
 // document is a loaded source.
 type document struct {
 	name string
-	kind string // pdf, jpeg, image, text
+	kind string // pdf, jpeg, image, text, test-page
 	mime string
 	data []byte
-	from string // upload, url, file, paperless, scan, text
+	from string // upload, url, file, paperless, scan, text, test-page
+	// testPage is what a test page shows; Platen draws it at the sheet's size.
+	testPage render.TestPage
 }
 
 func (h *Hub) load(ctx context.Context, src Source) (*document, error) {
