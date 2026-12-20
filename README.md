@@ -40,7 +40,7 @@ Three things were missing at my house:
 
 - Flatbed and document feeder (two-sided when the feeder can), colour or gray, every resolution the scanner reports for the glass and for the feeder, common paper sizes or a custom area.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
-- Rotate a page and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
+- Crop a page (drag a rectangle in the page view), trim the scanner background around it, straighten a crooked page, rotate it and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
 - Photocopy: scan, then print.
 
 **Paperless-ngx**
@@ -190,7 +190,7 @@ Then just ask: *"Scan the page on the printer and tell me what it is"*, *"File i
 | `print_document` | Print from a URL, Paperless, a scan, text, a file or inline content; `dry_run` reports pages and sheets |
 | `list_print_jobs` / `cancel_print_job` | History and cancelling |
 | `scan_document` | Scan a page and return it as a picture and a PDF; `scan_id` adds a page to the same document |
-| `adjust_scan_page` | Rotate a page or make a faint one readable; reversible |
+| `adjust_scan_page` | Crop, trim, straighten or rotate a page, or make a faint one readable; reversible |
 | `list_scans` / `delete_scan` | Scans held by Platen |
 | `file_scan_in_paperless` | File a scan with title, tags, correspondent, type and date |
 | `search_paperless` | Find documents to print |

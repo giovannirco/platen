@@ -36,8 +36,8 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 | `print_document` | prints | exactly one source: `url`, `paperless_document_id`, `scan_id`, `text`, `file_path`, `content_base64` |
 | `list_print_jobs` | no | Platen's own history |
 | `cancel_print_job` | cancels | |
-| `scan_document` | scans, stores the result | returns up to three page pictures and a link to the PDF; `resolution` is one the source lists in `sources_detail`; `adjust` rotates or corrects every page; interactive view |
-| `adjust_scan_page` | changes a page, reversibly | rotate (90, 180, 270), `auto_levels`, `brightness`, `contrast`; one `page` or all; settings apply to the page as scanned, none restores it |
+| `scan_document` | scans, stores the result | returns up to three page pictures and a link to the PDF; `resolution` is one the source lists in `sources_detail`; `adjust` crops, trims, straightens, rotates or corrects every page; interactive view |
+| `adjust_scan_page` | changes a page, reversibly | `crop` (`{x, y, w, h}` in fractions of the page as scanned, before rotation), `trim`, `deskew`, rotate (90, 180, 270), `auto_levels`, `brightness`, `contrast`; one `page` or all; settings apply to the page as scanned in that order, none restores it |
 | `list_scans` | no | |
 | `file_scan_in_paperless` | uploads | waits for Paperless to import the document and returns its address |
 | `search_paperless` | no | |
