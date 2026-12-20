@@ -1,5 +1,6 @@
 // Package raster writes PWG Raster (image/pwg-raster), the page format that every
-// IPP Everywhere, AirPrint and Mopria printer accepts.
+// IPP Everywhere, AirPrint and Mopria printer accepts, and reads PWG Raster and
+// Apple Raster (image/urf) as print clients send them.
 //
 // The format is specified in PWG 5102.4 "PWG Raster Format". A file is the
 // synchronization word "RaS2" followed by pages; each page is a 1796-byte header
@@ -384,49 +385,9 @@ func Decode(r io.Reader) ([]DecodedPage, error) {
 		if bpp != 1 && bpp != 3 || p.Width <= 0 || p.Height <= 0 || p.Width > 1<<16 || p.Height > 1<<17 {
 			return nil, fmt.Errorf("raster: unsupported page geometry %dx%d, %d bytes per pixel", p.Width, p.Height, bpp)
 		}
-		rowLen := p.Width * bpp
-		p.Pix = make([]byte, 0, rowLen*p.Height)
-		row := make([]byte, rowLen)
-		for y := 0; y < p.Height; {
-			repeat, err := br.ReadByte()
-			if err != nil {
-				return nil, fmt.Errorf("raster: page %d row %d: %w", len(pages)+1, y, err)
-			}
-			for x := 0; x < p.Width; {
-				c, err := br.ReadByte()
-				if err != nil {
-					return nil, fmt.Errorf("raster: page %d row %d: %w", len(pages)+1, y, err)
-				}
-				switch {
-				case c <= 127:
-					n := int(c) + 1
-					if x+n > p.Width {
-						return nil, fmt.Errorf("raster: page %d row %d overflows", len(pages)+1, y)
-					}
-					if _, err := io.ReadFull(br, row[x*bpp:(x+1)*bpp]); err != nil {
-						return nil, err
-					}
-					for i := 1; i < n; i++ {
-						copy(row[(x+i)*bpp:(x+i+1)*bpp], row[x*bpp:(x+1)*bpp])
-					}
-					x += n
-				case c == 128:
-					return nil, fmt.Errorf("raster: page %d row %d: reserved count byte", len(pages)+1, y)
-				default:
-					n := 257 - int(c)
-					if x+n > p.Width {
-						return nil, fmt.Errorf("raster: page %d row %d overflows", len(pages)+1, y)
-					}
-					if _, err := io.ReadFull(br, row[x*bpp:(x+n)*bpp]); err != nil {
-						return nil, err
-					}
-					x += n
-				}
-			}
-			for i := 0; i <= int(repeat) && y < p.Height; i++ {
-				p.Pix = append(p.Pix, row...)
-				y++
-			}
+		p.Pix = make([]byte, 0, p.Width*bpp*p.Height)
+		if err := readRows(br, p.Width, p.Height, bpp, func(_ int, row []byte) { p.Pix = append(p.Pix, row...) }); err != nil {
+			return nil, fmt.Errorf("raster: page %d: %w", len(pages)+1, err)
 		}
 		pages = append(pages, p)
 	}
