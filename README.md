@@ -38,7 +38,7 @@ Three things were missing at my house:
 
 **Scan**
 
-- Flatbed and document feeder, colour or gray, 75 to 1200 dpi, common paper sizes or a custom area.
+- Flatbed and document feeder (two-sided when the feeder can), colour or gray, 75 to 1200 dpi, common paper sizes or a custom area.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
 - Rotate a page and fix a faint one (auto levels, brightness, contrast), whatever the scanner offers. The scanned original is kept, so any change can be undone.
 - Photocopy: scan, then print.

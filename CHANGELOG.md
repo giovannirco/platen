@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The web interface speaks Spanish, picked from the browser's language or from the language switch in the top bar ([#26](https://github.com/giovannirco/platen/pull/26), thanks @crisvale). The MCP app views follow the client's language too.
+- The scan view offers the glass or the document feeder on scanners that have both, and two-sided scanning when the feeder can do it ([#29](https://github.com/giovannirco/platen/issues/29)). The scanner status reports `feeder_duplex`.
+
+### Fixed
+
+- Adding pages to a two-sided feeder scan scans both sides again; it used to continue one-sided. Scans record `duplex`.
+
 ## [0.2.0](https://github.com/giovannirco/platen/releases/tag/v0.2.0) — 2026-12-15
 
 ### Security
