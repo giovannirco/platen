@@ -180,6 +180,18 @@
             <label class="field" id="scan-scanner-wrap"><span data-i18n="scan.scanner">Scanner</span>
               <select id="scan-scanner"></select>
             </label>
+            <div class="field" id="scan-source-wrap" hidden><span data-i18n="scan.source">Paper from</span>
+              <div class="seg" id="scan-source">
+                <button type="button" data-v="flatbed" aria-pressed="true" data-i18n="scan.source.flatbed">Glass</button>
+                <button type="button" data-v="feeder" data-i18n="scan.source.feeder">Feeder</button>
+              </div>
+            </div>
+            <div class="field" id="scan-sides-wrap" hidden><span data-i18n="scan.sides">Sides</span>
+              <div class="seg" id="scan-sides">
+                <button type="button" data-v="one" aria-pressed="true" data-i18n="scan.sides.one">One</button>
+                <button type="button" data-v="two" data-i18n="scan.sides.two">Both</button>
+              </div>
+            </div>
             <div class="field"><span data-i18n="scan.color">Colour</span>
               <div class="seg" id="scan-color">
                 <button type="button" data-v="color" aria-pressed="true" data-i18n="scan.color.color">Colour</button>
