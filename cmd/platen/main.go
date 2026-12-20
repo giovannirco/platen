@@ -157,6 +157,12 @@ func printCheckText(result *hub.CheckResult) {
 			fmt.Printf("✗ printer %s (%s): %s\n", p.ID, p.Name, p.Error)
 			continue
 		}
+		if p.Kind == "raw" {
+			fmt.Printf("✓ printer %s (%s): %s\n", p.ID, p.Name, p.Summary)
+			fmt.Printf("    paper:    loaded %s; duplex %t; colour %t\n", orNone(strings.Join(p.MediaLabels, ", ")),
+				len(p.Sides) > 1, containsString(p.ColorModes, "color"))
+			continue
+		}
 		fmt.Printf("✓ printer %s (%s): %s, %s\n", p.ID, p.Name, p.MakeAndModel, p.State)
 		fmt.Printf("    accepts:  %s\n", strings.Join(p.Formats, ", "))
 		if len(p.RasterDPI) > 0 {

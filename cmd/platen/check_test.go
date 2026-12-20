@@ -138,6 +138,25 @@ func TestCheckText(t *testing.T) {
 	}
 }
 
+func TestCheckTextRawPrinter(t *testing.T) {
+	cfg, _, _, _ := checkFixture(t)
+	raw := testutil.NewRawPrinter(t)
+	cfg.Printers = append(cfg.Printers, config.Printer{ID: "laser", Name: "Old laser", Raw: &config.RawPrinter{Address: raw.Addr(), Language: "pcl"}})
+	stdout, stderr, code := runCheckCLI(t, cfg)
+	if code != 0 {
+		t.Fatalf("exit status %d; stderr: %s", code, stderr)
+	}
+	out := string(stdout)
+	for _, line := range []string{"✓ printer laser (Old laser): Old laser is a raw PCL printer at " + raw.Addr(), "    paper:    loaded A4; duplex false; colour false"} {
+		if !strings.Contains(out, line) {
+			t.Errorf("missing text %q in output: %s", line, out)
+		}
+	}
+	if strings.Contains(out, "only pictures can be printed") {
+		t.Errorf("a raw printer got the IPP format warning: %s", out)
+	}
+}
+
 func checkFixture(t *testing.T) (*config.Config, *testutil.Printer, *testutil.Scanner, *testutil.Paperless) {
 	t.Helper()
 	p := testutil.NewRasterPrinter(t)
