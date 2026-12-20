@@ -2,7 +2,7 @@
 
 The supported production path is a **static binary run by systemd**, on a small VM, an LXC container or any Linux host that can reach the printer and scanner. Docker Compose and the Kubernetes manifest in [`deploy/`](../deploy/) are examples: they work, but they are not tested against a real cluster with a NetworkPolicy for the printer network and alerting on `/readyz` or `/metrics`.
 
-Releases include static binaries for Linux and macOS on amd64/arm64, Windows on amd64, `checksums.txt`, an SPDX SBOM and a build-provenance attestation. Container images are `ghcr.io/giovannirco/platen:<version>` for Linux amd64/arm64. Pin a version. `:latest` moves with every stable release (a tag containing `-`, such as a prerelease, does not move it), so do not run production on it.
+Releases include static binaries for Linux on amd64, arm64, ARMv7 and ARMv6 (Raspberry Pi), macOS on amd64/arm64, Windows on amd64, `checksums.txt`, an SPDX SBOM and a build-provenance attestation. Container images are `ghcr.io/giovannirco/platen:<version>` for Linux amd64, arm64 and ARMv7. Pin a version. `:latest` moves with every stable release (a tag containing `-`, such as a prerelease, does not move it), so do not run production on it.
 
 Keep configuration, the secret environment file and the data directory outside the release archive. The data directory holds scans and print history. Run **one** process against it, and keep it across upgrades.
 
