@@ -706,6 +706,7 @@ function resetScan() {
   $('#scan-title').value = '';
   history.replaceState(null, '', '#/scan');
   renderScan();
+  renderScanSource();
 }
 
 function currentScanner() {
