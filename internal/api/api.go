@@ -98,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/scans/{id}/finish", s.finishScan)
 	api.HandleFunc("GET /api/v1/scans/{id}/document", s.scanDocument)
 	api.HandleFunc("POST /api/v1/scans/{id}/paperless", s.fileScan)
+	api.HandleFunc("POST /api/v1/scans/{id}/email", s.emailScan)
 	api.HandleFunc("POST /api/v1/scans/{id}/print", s.printScan)
 	api.HandleFunc("GET /api/v1/paperless", s.paperlessMeta)
 	api.HandleFunc("GET /api/v1/paperless/documents", s.paperlessSearch)
@@ -519,7 +520,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, map[string]apiError{"error": {Code: "confirmation_required", Message: need.Error(), Details: need}})
 	case errors.As(err, &tooBig):
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("the upload is larger than %d MB", s.cfg.Limits.MaxUploadMB))
-	case errors.Is(err, hub.ErrNotFound), errors.Is(err, hub.ErrNoPrinter), errors.Is(err, hub.ErrNoScanner), errors.Is(err, hub.ErrNoPaperless):
+	case errors.Is(err, hub.ErrNotFound), errors.Is(err, hub.ErrNoPrinter), errors.Is(err, hub.ErrNoScanner), errors.Is(err, hub.ErrNoPaperless), errors.Is(err, hub.ErrNoEmail):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, hub.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "invalid", err.Error())
@@ -584,20 +585,30 @@ type Info struct {
 	MCPURL  string `json:"mcp_url"`
 	// Auth is true when access tokens are configured. Trusted is true when this
 	// request was let in without one because it comes from a trusted network.
-	Auth         bool             `json:"auth"`
-	Trusted      bool             `json:"trusted"`
-	Paperless    bool             `json:"paperless"`
-	PaperlessURL string           `json:"paperless_url,omitempty"`
-	Limits       config.Limits    `json:"limits"`
-	Printers     []config.Printer `json:"printers"`
-	Scanners     []config.Scanner `json:"scanners"`
+	Auth         bool   `json:"auth"`
+	Trusted      bool   `json:"trusted"`
+	Paperless    bool   `json:"paperless"`
+	PaperlessURL string `json:"paperless_url,omitempty"`
+	// Email is true when scans can be sent by email; EmailTo is the first
+	// exact allowed address, to suggest as the recipient.
+	Email    bool             `json:"email"`
+	EmailTo  string           `json:"email_to,omitempty"`
+	Limits   config.Limits    `json:"limits"`
+	Printers []config.Printer `json:"printers"`
+	Scanners []config.Scanner `json:"scanners"`
 }
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	info := Info{
 		Name: "Platen", Version: s.version, BaseURL: s.cfg.Server.BaseURL, MCPURL: s.cfg.Server.BaseURL + "/mcp",
 		Auth: len(s.cfg.Auth.Tokens) > 0, Trusted: accessOf(r) == accessTrusted,
-		Paperless: s.hub.PaperlessEnabled(), Limits: s.cfg.Limits,
+		Paperless: s.hub.PaperlessEnabled(), Limits: s.cfg.Limits, Email: s.hub.EmailEnabled(),
+	}
+	for _, r := range s.hub.EmailRecipients() {
+		if !strings.HasPrefix(r, "@") {
+			info.EmailTo = r
+			break
+		}
 	}
 	// Copies, so that hiding the device addresses below doesn't change the configuration.
 	info.Printers = append(info.Printers, s.cfg.Printers...)
@@ -932,6 +943,20 @@ func (s *Server) fileScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sc)
+}
+
+func (s *Server) emailScan(w http.ResponseWriter, r *http.Request) {
+	var req hub.EmailRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if !readJSON(w, r, &req) {
+		return
+	}
+	res, err := s.hub.EmailScan(r.Context(), r.PathValue("id"), req)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // printScan prints a scan: together with a scan, this is a photocopy.
