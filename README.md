@@ -98,10 +98,10 @@ docker run --rm -p 127.0.0.1:8080:8080 -v platen-data:/data \
   -e PLATEN_PRINTER_URI=ipp://192.0.2.20/ipp/print \
   -e PLATEN_SCANNER_URL=http://192.0.2.20/eSCL \
   -e PLATEN_BASE_URL=http://127.0.0.1:8080 \
-  ghcr.io/giovannirco/platen:0.2.1
+  ghcr.io/giovannirco/platen:0.2.2
 ```
 
-To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v0.2.1](https://github.com/giovannirco/platen/releases/tag/v0.2.1); verify the release checksums before installing a binary.
+To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v0.2.2](https://github.com/giovannirco/platen/releases/tag/v0.2.2); verify the release checksums before installing a binary.
 
 The supported production install is a binary and systemd. Compose and Kubernetes examples are in [`deploy/`](deploy/) and are not that path. See [docs/deployment.md](docs/deployment.md).
 
