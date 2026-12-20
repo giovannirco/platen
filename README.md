@@ -265,6 +265,7 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 |---|---|
 | Canon PIXMA G6010 / G6000 series | Raster-only (no PDF). Printing, flatbed scan and ink levels were checked on the real device. **Duplex was not checked on paper.** URF (Apple Raster) is not implemented |
 | Brother DS-640 behind [AirSane](https://github.com/SimulPiscator/AirSane) | Document feeder scans, reported by a user ([#23](https://github.com/giovannirco/platen/issues/23)) |
+| Epson ET-4950 | Glass and two-sided feeder scans, reported by a user ([#29](https://github.com/giovannirco/platen/issues/29)). Back sides arrive upside down: set `rotate_back_sides: true` |
 | CUPS 2.4 queue | PDF passthrough |
 | Paperless-ngx 3.2 | Filing, search, printing a stored document |
 | Go MCP SDK 1.9 clients | stdio and stateless HTTP, protocol 2026-07-28. One Platen process; the scan store is a local directory |

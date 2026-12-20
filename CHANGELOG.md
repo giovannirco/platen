@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `rotate_back_sides` on a scanner turns the back sides of two-sided feeder scans by 180°, for feeders that deliver them upside down, such as the Epson ET-4950 ([#29](https://github.com/giovannirco/platen/issues/29)). It is a page adjustment, so a page can still be reset to what the scanner delivered.
+
 ## [0.2.1](https://github.com/giovannirco/platen/releases/tag/v0.2.1) — 2026-12-20
 
 ### Security
