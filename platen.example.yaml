@@ -87,3 +87,16 @@ fetch:
   allow_private_networks: false
   # Directories from which callers may print files by path (empty = off).
   allowed_dirs: []
+
+# Optional: a JSON POST when ink runs low or a printer reports a problem.
+# See "Alerts" in docs/deployment.md for ntfy and Home Assistant.
+alerts:
+  # Empty turns alerts off. The address is treated as a secret.
+  webhook_url: ""
+  # webhook_url: "https://ntfy.sh/my-printer?tpl=yes&t={{.printer_name}}&m={{.message}}"
+  # webhook_url: "http://homeassistant.lan:8123/api/webhook/platen-printer"
+  # A supply below this percentage counts as low (or below the level the
+  # printer itself calls low, if that is higher).
+  ink_below: 15
+  # How often every printer is checked; at least 1m.
+  check_every: 10m

@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -26,6 +27,7 @@ type Config struct {
 	Paperless Paperless `yaml:"paperless" json:"paperless"`
 	Limits    Limits    `yaml:"limits" json:"limits"`
 	Fetch     Fetch     `yaml:"fetch" json:"fetch"`
+	Alerts    Alerts    `yaml:"alerts" json:"alerts"`
 }
 
 // Server holds the HTTP listener and storage settings.
@@ -192,6 +194,21 @@ type Fetch struct {
 	// AllowedDirs lists directories from which callers may print files by path.
 	AllowedDirs []string `yaml:"allowed_dirs" json:"allowed_dirs"`
 }
+
+// Alerts sends a JSON POST to a webhook when a printer runs low on ink, is
+// refilled, reports a problem or stops answering.
+type Alerts struct {
+	// WebhookURL receives the alerts. Empty turns alerts off. It often carries
+	// a secret (a Home Assistant webhook id, an ntfy topic), so it is never shown.
+	WebhookURL string `yaml:"webhook_url" json:"-"`
+	// InkBelow is the level in percent under which a supply counts as low.
+	InkBelow int `yaml:"ink_below" json:"ink_below"`
+	// CheckEvery is how often the printers are checked; at least a minute.
+	CheckEvery time.Duration `yaml:"check_every" json:"check_every"`
+}
+
+// Enabled reports whether alerts are sent.
+func (a Alerts) Enabled() bool { return a.WebhookURL != "" }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
@@ -376,6 +393,24 @@ func (c *Config) Validate() error {
 		}
 		if c.Paperless.PublicURL == "" {
 			c.Paperless.PublicURL = c.Paperless.URL
+		}
+	}
+
+	if c.Alerts.InkBelow == 0 {
+		c.Alerts.InkBelow = 15
+	}
+	if c.Alerts.InkBelow < 0 || c.Alerts.InkBelow > 100 {
+		errs = append(errs, fmt.Errorf("alerts.ink_below %d must be a percentage between 1 and 100", c.Alerts.InkBelow))
+	}
+	if c.Alerts.CheckEvery == 0 {
+		c.Alerts.CheckEvery = 10 * time.Minute
+	}
+	if c.Alerts.CheckEvery < time.Minute {
+		errs = append(errs, fmt.Errorf("alerts.check_every %s is too short; check at most once a minute", c.Alerts.CheckEvery))
+	}
+	if c.Alerts.WebhookURL != "" {
+		if u, err := url.Parse(c.Alerts.WebhookURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			errs = append(errs, errors.New("alerts.webhook_url must be an http(s) URL such as https://ntfy.sh/my-printer"))
 		}
 	}
 
