@@ -512,3 +512,34 @@ func TestBadRequests(t *testing.T) {
 		t.Errorf("a request that is not IPP: HTTP %d", resp.StatusCode)
 	}
 }
+
+func TestTXT(t *testing.T) {
+	f := newFixture(t, nil)
+	st, err := f.hub.Printer(context.Background(), "inkjet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt := ippserver.TXT(f.hub.Config(), st)
+	want := []string{
+		"txtvers=1", "qtotal=1", "rp=ipp/print/inkjet", "ty=Platen Test Inkjet", "product=(Platen Test Inkjet)",
+		"pdl=application/pdf,image/jpeg,image/png,image/pwg-raster,image/urf", "URF=V1.4,CP1,W8,SRGB24,RS300-600,PQ3-4-5,DM1",
+		"Color=T", "Duplex=T", "UUID=" + ippserver.UUID("inkjet"), "adminurl=http://platen.local:8080", "kind=document", "air=none",
+	}
+	for _, kv := range want {
+		if !slices.Contains(txt, kv) {
+			t.Errorf("TXT lacks %q: %v", kv, txt)
+		}
+	}
+	if !slices.ContainsFunc(txt, func(kv string) bool { return strings.HasPrefix(kv, "note=") }) {
+		t.Error("TXT lacks note")
+	}
+
+	f = newFixture(t, func(cfg *config.Config) {
+		cfg.Auth.TrustedNetworks = nil
+		cfg.Auth.Tokens = []string{"a-long-enough-test-token"}
+	})
+	st, _ = f.hub.Printer(context.Background(), "inkjet")
+	if txt := ippserver.TXT(f.hub.Config(), st); !slices.Contains(txt, "air=username,password") {
+		t.Errorf("with tokens only, clients must be told to ask for credentials: %v", txt)
+	}
+}
