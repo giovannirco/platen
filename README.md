@@ -261,18 +261,7 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 
 ## Tested with
 
-| Device or software | What was actually checked |
-|---|---|
-| Canon PIXMA G6010 / G6000 series | Raster-only (no PDF). Printing, flatbed scan and ink levels were checked on the real device. **Duplex was not checked on paper.** URF (Apple Raster) is not implemented |
-| Brother DS-640 behind [AirSane](https://github.com/SimulPiscator/AirSane) | Document feeder scans, reported by a user ([#23](https://github.com/giovannirco/platen/issues/23)) |
-| Epson ET-4950 | Glass and two-sided feeder scans, reported by a user ([#29](https://github.com/giovannirco/platen/issues/29)). Back sides arrive upside down: set `rotate_back_sides: true` |
-| CUPS 2.4 queue | PDF passthrough |
-| Paperless-ngx 3.2 | Filing, search, printing a stored document |
-| Go MCP SDK 1.9 clients | stdio and stateless HTTP, protocol 2026-07-28. One Platen process; the scan store is a local directory |
-| MCP Inspector (TypeScript SDK) | every tool, prompt and resource over HTTP |
-| MCP Apps reference host (ext-apps 2.0) | both views, with calls from the view back to Platen |
-
-Platen should work with any printer that supports IPP with PDF, JPEG or PWG Raster, and any eSCL scanner. If yours behaves differently, please open an issue with the output of `platen check`.
+Platen should work with any printer that supports IPP with PDF, JPEG or PWG Raster, and any eSCL scanner. The devices people have checked, and what they found, are in **[SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md)**. Used Platen with a device that isn't there? Please [add it](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), whether it worked or not.
 
 Known limits:
 
