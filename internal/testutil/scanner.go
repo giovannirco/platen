@@ -63,6 +63,10 @@ type Scanner struct {
 	// DuplexFeeder adds a feeder that can scan both sides next to the
 	// flatbed. A feeder job holds FeederPages pages.
 	DuplexFeeder bool
+	// PlatenResolutions and FeederResolutions replace the resolutions the
+	// flatbed and the feeder (both sides alike) report.
+	PlatenResolutions []int
+	FeederResolutions []int
 }
 
 type fakeJob struct {
@@ -83,6 +87,38 @@ var DuplexCapabilities = func() string {
 	adf := "<scan:Adf><scan:AdfSimplexInputCaps>" + caps + "</scan:AdfSimplexInputCaps><scan:AdfDuplexInputCaps>" + caps + "</scan:AdfDuplexInputCaps></scan:Adf>"
 	return strings.Replace(Capabilities, "</scan:Platen>", "</scan:Platen>"+adf, 1)
 }()
+
+var reResolutions = regexp.MustCompile(`(?s)<scan:DiscreteResolutions>.*?</scan:DiscreteResolutions>`)
+
+// capabilities is the document the scanner answers with, given its settings.
+func (s *Scanner) capabilities() string {
+	doc := Capabilities
+	switch {
+	case s.Feeder:
+		doc = FeederCapabilities
+	case s.DuplexFeeder:
+		doc = DuplexCapabilities
+	}
+	adf := strings.Index(doc, "<scan:Adf>")
+	if adf < 0 {
+		adf = len(doc)
+	}
+	return withResolutions(doc[:adf], s.PlatenResolutions) + withResolutions(doc[adf:], s.FeederResolutions)
+}
+
+// withResolutions replaces every list of resolutions in part with dpi.
+func withResolutions(part string, dpi []int) string {
+	if dpi == nil {
+		return part
+	}
+	var list strings.Builder
+	list.WriteString("<scan:DiscreteResolutions>")
+	for _, d := range dpi {
+		fmt.Fprintf(&list, "<scan:DiscreteResolution><scan:XResolution>%d</scan:XResolution><scan:YResolution>%d</scan:YResolution></scan:DiscreteResolution>", d, d)
+	}
+	list.WriteString("</scan:DiscreteResolutions>")
+	return reResolutions.ReplaceAllLiteralString(part, list.String())
+}
 
 // NewScanner starts a fake scanner.
 func NewScanner(t *testing.T) *Scanner {
@@ -108,15 +144,7 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/eSCL/ScannerCapabilities":
 		w.Header().Set("Content-Type", "text/xml")
-		if s.Feeder {
-			io.WriteString(w, FeederCapabilities)
-			return
-		}
-		if s.DuplexFeeder {
-			io.WriteString(w, DuplexCapabilities)
-			return
-		}
-		io.WriteString(w, Capabilities)
+		io.WriteString(w, s.capabilities())
 
 	case r.Method == http.MethodGet && r.URL.Path == "/eSCL/ScannerStatus":
 		w.Header().Set("Content-Type", "text/xml")
