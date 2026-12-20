@@ -297,7 +297,7 @@ Platen stands on protocols and ideas from projects worth knowing: [CUPS](https:/
 
 ## Roadmap
 
-Platen 1.0.0 is planned in [docs/roadmap-1.0.md](docs/roadmap-1.0.md) and tracked in [#36](https://github.com/giovannirco/platen/issues/36): IPP printer mode, USB devices, alerts, all scanner resolutions, crop and straighten, blank-page skipping, presets, scan to email, two-sided and ID card copies.
+Platen 1.0.0 is planned in [docs/roadmap-1.0.md](docs/roadmap-1.0.md) and tracked in [#36](https://github.com/giovannirco/platen/issues/36): IPP printer mode, USB and raw printers (PCL, PostScript, receipt printers), Raspberry Pi builds, a devices view with network discovery, alerts, all scanner resolutions, crop and straighten, blank-page skipping, presets, scan to email, two-sided and ID card copies.
 
 ## License
 

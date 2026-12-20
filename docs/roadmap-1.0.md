@@ -24,7 +24,47 @@ ipp_server:
 
 ### USB printers and scanners
 
-Platen drives network devices. A USB device that speaks IPP over USB (most printers sold in the last decade) becomes a network device through [ipp-usb](https://github.com/OpenPrinting/ipp-usb), which serves its printer over IPP and its scanner over eSCL on the machine it is plugged into. The deployment guide gets a section with a Compose example that runs ipp-usb next to Platen, and the URLs to configure. Older USB devices that need a vendor driver are out of scope.
+Platen drives devices over the network, and there are two ways to bring a USB device in:
+
+- **IPP over USB.** Most printers and all-in-ones sold in the last decade speak IPP over USB. [ipp-usb](https://github.com/OpenPrinting/ipp-usb) turns such a device into a network printer and eSCL scanner on the machine it is plugged into, and Platen drives it like any other. The deployment guide gets a section and a Compose example.
+- **Raw printers** (see below), for printers that don't: Platen writes the printer's own language straight to the USB device.
+
+USB scanners without IPP over USB need SANE; the guide points to AirSane for those, as for WSD scanners.
+
+### Raw printers: USB, port 9100 and receipt printers
+
+A printer that does not speak IPP can still be driven when Platen writes its language itself:
+
+```yaml
+printers:
+  - id: laser
+    name: "Old laser"
+    raw:
+      device: /dev/usb/lp0          # or address: "192.0.2.30:9100"
+      language: pcl                 # pcl, postscript or escpos
+      paper: a4
+      duplex: false
+      color: false
+  - id: receipt
+    name: "Receipt printer"
+    raw: { address: "192.0.2.31:9100", language: escpos, width_mm: 72, dpi: 203 }
+```
+
+- **Connections.** A USB printer device file (`/dev/usb/lp*` on Linux; in a container it is passed with `--device`), or a TCP socket, usually port 9100 (AppSocket/JetDirect), which old network printers and print bridges serve.
+- **Languages.** Pages are rendered as today and sent as raster graphics:
+  - **PCL** (PCL 3/5 raster) for most HP, Brother, Samsung, Kyocera and other lasers and many inkjets;
+  - **PostScript** (level 2 images) for PostScript printers;
+  - **ESC/POS** (`GS v 0` raster) for receipt and label printers on rolls of `width_mm`.
+- **What is lost.** A raw printer reports no ink, paper or job state. Its capabilities come from the configuration, and a job is done when the bytes are written. On Linux the model name is read from the USB device ID when available.
+- **Out of reach.** Printers that only work with a vendor's binary driver (often called GDI or host-based printers) have no published language for Platen to write.
+
+### Raspberry Pi and other small machines
+
+Platen is one Go binary, so a Raspberry Pi next to a USB printer runs Platen, ipp-usb and IPP printer mode and turns the printer into a network and AirPrint printer. Releases add `linux/arm` builds (ARMv6 for the Pi Zero and Pi 1, ARMv7 for the Pi 2 and 3 on 32-bit systems) and an `linux/arm/v7` container image, next to the existing arm64 ones. A Raspberry Pi guide covers installation as a systemd service, ipp-usb, raw USB printers and mDNS.
+
+### Microcontroller print bridges (ESP32)
+
+A microcontroller cannot run Platen, but it can make a USB or serial printer reachable on the network. An ESP32-S3 (which has a USB host port) can forward a TCP socket on port 9100 to the printer, and Platen drives it as a raw printer. The guide documents the contract a bridge must meet (a TCP socket that writes everything it receives to the printer and closes when the job is done), so any firmware that meets it works. Writing that firmware is not part of Platen.
 
 ### Test page and maintenance
 
@@ -45,6 +85,10 @@ alerts:
 - Platen checks every printer at `check_every` and sends one JSON POST when something changes: a supply falls below `ink_below` (or below the level the printer itself calls low), a supply is refilled above it, or the printer reports an error state reason such as `media-jam`, `media-empty` or `cover-open`, and when that clears.
 - The body names the printer, the event, the supply or reason, and a human sentence: `{"printer":"inkjet","event":"ink_low","supply":"Cyan","percent":12,"message":"Cyan ink on Inkjet is at 12%"}`. The guide shows the receiving side for Home Assistant and ntfy.
 - State is kept in the data directory, so a restart does not send the same alert again.
+
+### Devices view and discovery
+
+A **Devices** page in the web interface lists every configured printer and scanner with its state, ink and paper, queue, the test page and the maintenance link. Below them it lists printers and scanners **found on the network** over mDNS (`_ipp._tcp`, `_ipps._tcp`, `_uscan._tcp`, `_uscans._tcp`, `_pdl-datastream._tcp`) that are not configured yet, each with its configuration ready to copy. REST: `GET /api/v1/devices/discover`. MCP: `list_devices` gains a `discover` argument. Configuration stays in the YAML file.
 
 ## Scanning
 
@@ -124,4 +168,5 @@ A copy mode for cards: scan the front, turn the card over, scan the back, and bo
 - **Why Platen when printers already speak IPP**: a README section on what Platen adds over driverless printing: phones with broken print support, printing from a browser, PDFs on raster-only printers, Paperless, scripts and AI agents, limits and history.
 - **How Platen is built**: AI-assisted development, test-first changes, reviews, security audits and signed, attested releases.
 - **Home Assistant guide** (`docs/home-assistant.md`): ink levels as REST sensors, presets as buttons, alerts as webhooks.
-- **Device reports**: an issue template for "it works (or doesn't) with my printer", and the tested-devices list in the README built from those reports.
+- **Supported devices** (`SUPPORTED_DEVICES.md`): a table of printers and scanners people have used with Platen, what works and how they are connected. Anyone can add a row with a pull request or the device report issue template, and the README links to it.
+- **Guides**: USB devices, Raspberry Pi, raw printers and print bridges.
