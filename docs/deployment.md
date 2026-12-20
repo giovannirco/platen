@@ -207,6 +207,28 @@ services:
 
 The device name follows the order in which printers were plugged in. If there is more than one, a udev rule that gives each a stable name (for example `/dev/usb/receipt`) keeps the configuration right after a reboot. Under systemd, run Platen as a user in the `lp` group. The binary needs no other privilege.
 
+## Platen as a printer on the network
+
+With `ipp_server.enabled`, clients print to `ipp://<platen-host>:<port>/ipp/print/<printer-id>`; the startup log lists those addresses.
+
+**mDNS.** With `ipp_server.advertise`, Platen answers Multicast DNS on UDP 5353 so print dialogs find the printers by themselves. That needs:
+
+- Platen on the host network. In Docker use `network_mode: host` (Compose) or `--network host`; in Kubernetes `hostNetwork: true` on the pod (with `dnsPolicy: ClusterFirstWithHostNet`). Multicast does not cross a container's own network or a NAT.
+- UDP 5353 open in the host firewall, inbound and outbound, as well as Platen's TCP port. For example `ufw allow 5353/udp` or `firewall-cmd --add-service=mdns`.
+- The same network segment as the clients: mDNS does not cross routers or VLANs unless a reflector (such as avahi's `enable-reflector` or a router's mDNS gateway) repeats it.
+- `server.base_url` naming this machine by an address or a `.local` name, or the machine's interface toward the clients being the one multicast leaves through. Platen announces on one interface.
+
+Platen's responder shares UDP 5353 with the system's own responder. Beside mDNSResponder on macOS this was checked; beside avahi on Linux it should work the same way (both bind the port for sharing) but has not been checked yet.
+
+**Adding a printer by its address** when mDNS can't reach the clients:
+
+- **macOS**: System Settings → Printers & Scanners → Add Printer → IP. Address `<host>:<port>`, protocol "Internet Printing Protocol - IPP", queue `ipp/print/<printer-id>`; under "Use", pick AirPrint if macOS does not choose it. From a terminal: `lpadmin -p <name> -E -v ipp://<host>:<port>/ipp/print/<printer-id> -m everywhere`.
+- **Linux (CUPS)**: `lpadmin -p <name> -E -v ipp://<host>:<port>/ipp/print/<printer-id> -m everywhere`. Outside the trusted networks add `-o auth-info-required=username,password`, so CUPS asks for the user name and token.
+- **Windows 10 and 11**: Settings → Bluetooth & devices → Printers & scanners → Add device → "Add manually" → "Select a shared printer by name", and enter `http://<host>:<port>/ipp/print/<printer-id>`. Windows uses its IPP class driver.
+- **iOS and Android** find printers only through mDNS (Android's manual entry assumes port 631). Without mDNS, use the web interface on the phone.
+
+Clients outside `auth.trusted_networks` are asked for a user name and password when they first print: any user name, and an access token as the password. The password is sent over plain HTTP, so on a shared network prefer a trusted network or a TLS reverse proxy (`ipps://` then points at the proxy).
+
 ## Image tags
 
 | Tag | Meaning |

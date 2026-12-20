@@ -109,6 +109,19 @@ limits:
   # Delete stored scans after this many days (0 = keep).
   scan_retention_days: 30
 
+# Optional: offer every printer as a driverless network printer (IPP Everywhere,
+# AirPrint, Mopria) at ipp://<host>:<port>/ipp/print/<printer-id>. Needs
+# auth.tokens or auth.trusted_networks. Clients outside the trusted networks
+# give any user name and a token as the password.
+ipp_server:
+  enabled: false
+  # Announce the printers over mDNS (Bonjour) on UDP 5353. In a container this
+  # needs the host network.
+  advertise: false
+  # Refuse jobs above limits.confirm_above_sheets, since a print dialog can't
+  # confirm them. false prints them without asking.
+  confirm_large_jobs: true
+
 fetch:
   # Let callers print a document by URL.
   allow_urls: true

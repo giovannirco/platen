@@ -8,7 +8,7 @@ Platen is a small server that sits next to a network printer and scanner and giv
 - a **REST API** for scripts and home automation;
 - a built-in **MCP server**, so AI agents such as Claude can print, scan and read paper.
 
-It can also file what you scan in [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), and print documents from it.
+It can also show up on the network as a driverless printer, so computers and phones print through it from their own print dialog, and file what you scan in [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), and print documents from it.
 
 It is one static binary. It needs no CUPS, no SANE, no Ghostscript and no drivers: it speaks the printer's and scanner's own network protocols (IPP and eSCL) and renders PDFs itself.
 
@@ -38,6 +38,7 @@ Three things were missing at my house:
 - **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.
 - **Alerts**: a webhook (ntfy, Home Assistant, ...) when ink runs low or is refilled, when a printer jams, runs out of paper or opens a cover, and when it goes offline. See [Alerts](docs/deployment.md#alerts).
+- **Platen as a printer** (`ipp_server`): every configured printer is also offered as an IPP Everywhere / AirPrint / Mopria printer, announced over mDNS (Bonjour). Jobs from print dialogs go through the same pipeline, limits and history. See [Use it as a printer](#use-it-as-a-printer).
 
 **Scan**
 
@@ -168,6 +169,23 @@ auth:
 
 If a reverse proxy stands in front of Platen, name it in `server.trusted_proxies`, or every request looks as if it came from the proxy and none is trusted.
 
+## Use it as a printer
+
+Platen can be a printer itself: macOS and iOS (AirPrint), Android (Mopria and the default print service), Windows and Linux (IPP Everywhere) add it from their own print dialog, with no driver. A PDF from a laptop then reaches a raster-only inkjet, and every job counts against the sheet limits and shows in the history with `via: ipp`.
+
+```yaml
+auth:
+  trusted_networks: ["192.168.1.0/24"]   # or auth.tokens; IPP printer mode is refused without either
+ipp_server:
+  enabled: true
+  advertise: true            # announce the printers over mDNS (Bonjour) on UDP 5353
+  confirm_large_jobs: true   # refuse jobs above limits.confirm_above_sheets (a print dialog can't confirm)
+```
+
+Each printer is served at `ipp://<platen-host>:<port>/ipp/print/<printer-id>` on Platen's HTTP port, and the startup log lists those addresses. With `advertise`, it appears in print dialogs under its configured `name`. Clients in `auth.trusted_networks` print without a password; anyone else is asked for one and enters any user name with an access token as the password.
+
+mDNS needs Platen on the host network (not a container's own network). Without it, add the printer by its address: see [the deployment guide](docs/deployment.md#platen-as-a-printer-on-the-network). Platen serves IPP without TLS, so the password crosses the network in the clear: prefer trusted networks at home.
+
 ## Connect an AI agent
 
 Platen's MCP endpoint is `http://<platen>/mcp`.
@@ -271,6 +289,7 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 - Printing files by path is off until you list directories in `fetch.allowed_dirs`; hidden files are never read.
 - For Paperless, use a user that is not an admin, with the permissions listed in [SECURITY.md](SECURITY.md#paperless), and pass the token through the environment or `token_file`.
 - `/healthz` is process liveness. `/readyz` and `/metrics` check devices and are unauthenticated. Do not publish them on the internet.
+- IPP printer mode (`ipp_server`) is refused when Platen has neither tokens nor trusted networks, even with `auth.open`. Its clients outside the trusted networks authenticate with HTTP Basic, a token as the password, over plain HTTP; documents are bounded by `limits.max_upload_mb` and raster pages by the same 100-megapixel limit as pictures.
 - A printer is a physical thing: the sheet limits exist so that a confused agent or script can't empty the paper tray.
 
 ## Tested with
