@@ -565,6 +565,48 @@ func (h *Hub) PageImage(id, pageID string, maxSide int) ([]byte, error) {
 	return nil, fmt.Errorf("%w: page %q", ErrNotFound, pageID)
 }
 
+// OriginalPageImage returns a page of a scan as JPEG as it was scanned,
+// before any adjustment: the picture a crop is drawn on. maxSide works as
+// in PageImage.
+func (h *Hub) OriginalPageImage(id, pageID string, maxSide int) ([]byte, error) {
+	h.scanMu.Lock()
+	data, err := h.originalPageLocked(id, pageID)
+	h.scanMu.Unlock()
+	if err != nil || maxSide <= 0 {
+		return data, err
+	}
+	img, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if b := img.Bounds(); max(b.Dx(), b.Dy()) <= maxSide {
+		return data, nil
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, render.Thumbnail(img, maxSide), &jpeg.Options{Quality: 82}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (h *Hub) originalPageLocked(id, pageID string) ([]byte, error) {
+	sc, err := h.Scan(id)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range sc.Pages {
+		if p.ID != pageID {
+			continue
+		}
+		data, err := os.ReadFile(store.OriginalPath(p.File))
+		if errors.Is(err, fs.ErrNotExist) {
+			return os.ReadFile(p.File)
+		}
+		return data, err
+	}
+	return nil, fmt.Errorf("%w: page %q", ErrNotFound, pageID)
+}
+
 // cacheThumb stores a preview made from the page file that was read, unless
 // the page has been replaced since. Pages are replaced by renaming a new file
 // into place under scanMu, and the file read is still open, so comparing the
