@@ -60,7 +60,12 @@ Three details from real hardware:
 
 Pages are stored as the JPEGs the scanner delivers. A PDF is built by wrapping those JPEGs (`internal/pdfw`), without recompressing them.
 
-A page can be rotated in 90° steps and its tone corrected (auto levels, brightness, contrast) by Platen itself, so this works on scanners that offer none of it (`internal/imageadjust`). The first adjustment keeps the scanned JPEG beside the page; every later one is rendered from that original, so settings never compound and clearing them restores the scan exactly. An adjusted page is re-encoded once.
+A page can be cropped, trimmed, straightened, rotated in 90° steps and its tone corrected (auto levels, brightness, contrast) by Platen itself, so this works on scanners that offer none of it (`internal/imageadjust`). The steps run in that order. A crop is a rectangle in fractions of the page as scanned, so it means the same at any resolution and whatever the rotation; the crop tool in the web interface draws on the scanned original.
+
+- **Trim** shrinks the page to a gray copy of about 500 pixels, takes the most common tone in a band along its edges as the scanner background, and counts per row and column the pixels that differ clearly from it. The document is the longest run of rows and of columns above half the peak count; a few rows at the very edge (a lid shadow) do not set the peak, and short gaps are bridged. When the block has the same tone as the background (a white page on a white lid), or no block stands out, the page is left as it is. The bounds found on the copy are scaled back and the full page is cut without copying it.
+- **Deskew** shrinks the page to a gray copy of about 1000 pixels and keeps the pixels clearly darker than the paper. It projects them onto rows at every angle within ±15°, first in whole degrees and then in tenths around the best one; text lines are straight where the projection is most uneven. The page is turned back by that angle with bilinear interpolation, at its size, and the corners that come into view are filled with the tone along its edges. A page without text is left as it is.
+
+The first adjustment keeps the scanned JPEG beside the page; every later one is rendered from that original, so settings never compound and clearing them restores the scan exactly. An adjusted page is re-encoded once.
 
 Printing a stored scan builds its PDF when needed. Adding, removing or reordering pages invalidates the old PDF, so the next copy uses the current pages.
 
@@ -77,7 +82,7 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/render` | PDF pages, pictures and text to page images |
 | `internal/escl` | eSCL client |
 | `internal/pdfw` | PDF writer for JPEG pages |
-| `internal/imageadjust` | rotation, auto levels, brightness and contrast of scanned pages |
+| `internal/imageadjust` | crop, trim, deskew, rotation, auto levels, brightness and contrast of scanned pages |
 | `internal/paperless` | Paperless-ngx client |
 | `internal/store` | scans and print history on disk |
 | `internal/hub` | the logic: plans print jobs, runs scan sessions, files documents |
