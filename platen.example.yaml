@@ -91,7 +91,8 @@ fetch:
 # Optional: a JSON POST when ink runs low or a printer reports a problem.
 # See "Alerts" in docs/deployment.md for ntfy and Home Assistant.
 alerts:
-  # Empty turns alerts off. The address is treated as a secret.
+  # Empty turns alerts off. The address is treated as a secret: prefer the
+  # PLATEN_ALERTS_WEBHOOK_URL environment variable over writing it here.
   webhook_url: ""
   # webhook_url: "https://ntfy.sh/my-printer?tpl=yes&t={{.printer_name}}&m={{.message}}"
   # webhook_url: "http://homeassistant.lan:8123/api/webhook/platen-printer"

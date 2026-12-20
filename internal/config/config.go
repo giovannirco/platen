@@ -199,7 +199,8 @@ type Fetch struct {
 // refilled, reports a problem or stops answering.
 type Alerts struct {
 	// WebhookURL receives the alerts. Empty turns alerts off. It often carries
-	// a secret (a Home Assistant webhook id, an ntfy topic), so it is never shown.
+	// a secret (a Home Assistant webhook id, an ntfy topic), so it is never shown;
+	// PLATEN_ALERTS_WEBHOOK_URL sets it without writing it in the file.
 	WebhookURL string `yaml:"webhook_url" json:"-"`
 	// InkBelow is the level in percent under which a supply counts as low.
 	InkBelow int `yaml:"ink_below" json:"ink_below"`
@@ -281,6 +282,9 @@ func (c *Config) applyEnv() error {
 	}
 	if v := os.Getenv("PLATEN_PAPERLESS_TOKEN"); v != "" {
 		c.Paperless.Token = v
+	}
+	if v := os.Getenv("PLATEN_ALERTS_WEBHOOK_URL"); v != "" {
+		c.Alerts.WebhookURL = v
 	}
 	// A single printer and scanner can be configured without a file, which is
 	// handy for a first run in a container.

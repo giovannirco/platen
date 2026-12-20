@@ -54,7 +54,7 @@ Without the view permission on tasks, the upload still succeeds, but Platen cann
 
 ## Alerts
 
-`alerts.webhook_url` is the one outbound connection Platen makes on its own. It usually carries a secret (an ntfy topic, a Home Assistant webhook id): Platen never shows it in the API or in error messages and logs only its host. Keep the configuration file private, use a long, unguessable topic or id, and prefer HTTPS when the webhook is outside your network. The webhook may point into your private network (Home Assistant usually lives there); it is not subject to `fetch.allow_private_networks`, which only governs documents fetched for printing.
+`alerts.webhook_url` is the one outbound connection Platen makes on its own. It usually carries a secret (an ntfy topic, a Home Assistant webhook id): Platen never shows it in the API or in error messages and logs only its host. Keep the configuration file private or pass the address in `PLATEN_ALERTS_WEBHOOK_URL`, use a long, unguessable topic or id, and prefer HTTPS when the webhook is outside your network. The webhook may point into your private network (Home Assistant usually lives there); it is not subject to `fetch.allow_private_networks`, which only governs documents fetched for printing.
 
 ## Supply chain
 
