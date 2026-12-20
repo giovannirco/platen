@@ -47,6 +47,22 @@ printers:
   # - id: laser
   #   name: "Office laser (CUPS)"
   #   uri: "ipp://cups.lan:631/printers/laser"
+  # A printer without IPP gets "raw" instead of "uri": a USB device file or a
+  # TCP address (the port defaults to 9100), and the language it speaks.
+  # Platen can't ask it anything, so its paper and abilities are set here.
+  # - id: old-laser
+  #   name: "Old laser"
+  #   raw:
+  #     device: /dev/usb/lp0         # or address: "192.0.2.30:9100"
+  #     language: pcl                # pcl, postscript or escpos
+  #     paper: a4                    # a4 (default), a3, a5, letter or legal
+  #     duplex: false
+  #     color: false                 # only postscript prints in colour
+  #     dpi: 300                     # pcl: 75, 100, 150, 200, 300 or 600
+  # - id: receipt
+  #   name: "Receipt printer"
+  #   raw: { address: "192.0.2.31:9100", language: escpos, width_mm: 72, dpi: 203 }
+  #   # width_mm is the printable width: 72 for 80 mm rolls, 48 for 58 mm rolls.
 
 scanners:
   # An eSCL scanner (AirScan / Mopria Scan). Multifunction printers usually

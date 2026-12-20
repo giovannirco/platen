@@ -160,6 +160,33 @@ cosign verify \
   ghcr.io/giovannirco/platen@sha256:<digest>
 ```
 
+## Raw printers
+
+A raw printer on the network (`raw.address`, usually port 9100) only needs Platen to reach that port. Under Kubernetes, allow it in the NetworkPolicy's egress rules next to the IPP printers.
+
+A USB printer (`raw.device`) needs its device file inside the container, and the right to write it. On the host the file belongs to the `lp` group; the image runs as uid 65532, so add that group by number:
+
+```sh
+docker run -d --name platen \
+  --device /dev/usb/lp0 \
+  --group-add "$(getent group lp | cut -d: -f3)" \
+  ...
+  ghcr.io/giovannirco/platen:<version>
+```
+
+With Compose:
+
+```yaml
+services:
+  platen:
+    devices:
+      - /dev/usb/lp0:/dev/usb/lp0
+    group_add:
+      - "7"   # the lp group's id on the host: getent group lp
+```
+
+The device name follows the order in which printers were plugged in. If there is more than one, a udev rule that gives each a stable name (for example `/dev/usb/receipt`) keeps the configuration right after a reboot. Under systemd, run Platen as a user in the `lp` group. The binary needs no other privilege.
+
 ## Image tags
 
 | Tag | Meaning |

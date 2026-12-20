@@ -33,6 +33,7 @@ Three things were missing at my house:
 - PDF, JPEG, PNG, GIF, TIFF, WebP, BMP and plain text; from an upload, a URL, a Paperless document, an earlier scan, or a file path you allow.
 - Works with printers that take PDF (sent untouched) and with printers that don't (rendered in-process and sent as PWG Raster).
 - Copies, two-sided printing in the IPP attributes (including the back-side rotation raster printers ask for), colour or black, draft/normal/high quality, paper size, page ranges. Duplex has not been checked on paper on the Canon; see [Tested with](#tested-with).
+- Printers without IPP: old lasers and receipt printers on a USB cable (`/dev/usb/lp0`) or a raw TCP port (9100). Platen renders the pages and sends them as PCL, PostScript or ESC/POS. See [Raw printers](docs/how-it-works.md#raw-printers).
 - Ink or toner levels, paper and printer state. Activity shows the jobs waiting at each printer, including those sent from other computers, and can cancel them.
 - **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.

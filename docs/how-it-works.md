@@ -56,6 +56,21 @@ For two-sided printing the printer says how it wants the back of each sheet (`pw
 
 `internal/raster` contains the encoder and a decoder used by the tests. `platen print -dump job.pwg file.pdf` writes the stream to a file.
 
+### Raw printers
+
+Some printers have no IPP: older lasers with a USB cable or a JetDirect port, and receipt or label printers. Platen can print to them "raw": it renders every page itself and writes the job in the printer's own language. Configure one with `raw` instead of `uri` (see `platen.example.yaml`).
+
+- **Connection.** A USB printer's device file (`/dev/usb/lp0` on Linux), which Platen opens and writes; or a TCP address, `host:port` with port 9100 by default. Connecting times out after 10 seconds, and a printer that takes no data for 2 minutes fails the job. The connection is closed when the job is written. One job at a time goes to each raw printer.
+- **PCL** (`language: pcl`). Each page is sent as PCL 5 raster graphics: a reset, the paper size and duplex mode, the resolution (300 dpi by default; 75, 100, 150, 200, 300 or 600), then 1-bit rows compressed with method 2 (TIFF PackBits). Gray is turned into dots by Floyd–Steinberg error diffusion. PCL printing is black and white only in Platen; `color: true` is refused for PCL. Pages are placed at the corner of the printer's logical page, which on most lasers lies a few millimetres inside the paper edge.
+- **PostScript** (`language: postscript`). A Level 2 program with DSC comments: `setpagedevice` sets the paper size and duplex, and each page is one gray or RGB image at the configured resolution (300 dpi by default), compressed with RunLengthDecode and encoded with ASCII85Decode. With `color: true` colour jobs are sent in RGB.
+- **ESC/POS** (`language: escpos`). For receipt and label printers on a roll: each page is scaled to the printable width (`width_mm` at `dpi`, 203 by default: 72 mm is 576 dots, 48 mm is 384), dithered to 1 bit and sent with `GS v 0` in bands of at most 256 rows. A page is as long as its content: blank rows at the bottom are left out. Each copy ends with a feed and a partial cut (`GS V 66 0`). A paper size can't be chosen for a roll.
+
+Copies are repeated inside the job, so they come out collated; in a two-sided job with an odd number of pages, a blank back starts each copy on a new sheet. A raw printer answers nothing, so its state is `unknown`, it reports no ink or queue, and a job is `completed` once its last byte is written, which is not the same as printed. Sheet limits and confirmations apply as for any printer. Finding the printer (identify), its queue and cancelling a job are not supported for raw printers and answer an error. On Linux, Platen reads the IEEE 1284 device ID of a USB printer to show its make and model; if that fails the printer still prints.
+
+Printers that only work with a vendor's binary driver ("GDI" or host-based printers, which take a proprietary raster format) are out of reach: they understand neither PCL, PostScript nor ESC/POS.
+
+`platen print -dump job.prn -printer <id> file.pdf` writes what would be sent to a raw printer to a file.
+
 ## Scanning
 
 Scanners are driven with **eSCL**, the protocol behind AirScan and Mopria Scan. It is HTTP and XML:
@@ -96,6 +111,10 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 |---|---|
 | `internal/ipp` | IPP client: printer attributes, print, jobs |
 | `internal/raster` | PWG Raster writer (and reader, for tests) |
+| `internal/rawprint` | delivery to raw printers: device files, TCP port 9100, USB device ID |
+| `internal/pcl`, `internal/postscript`, `internal/escpos` | page encoders for raw printers |
+| `internal/dither` | Floyd–Steinberg dithering to 1 bit |
+| `internal/packbits` | PackBits run-length coding (PCL and PostScript) |
 | `internal/render` | PDF pages, pictures and text to page images |
 | `internal/escl` | eSCL client |
 | `internal/pdfw` | PDF writer for JPEG pages |
@@ -106,6 +125,6 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/api` | REST API, events, access control |
 | `internal/web` | the browser interface (plain HTML, CSS and JavaScript, embedded) |
 | `internal/mcpserver` | the MCP server and its in-chat views |
-| `internal/testutil` | fake printer, scanner and Paperless for tests |
+| `internal/testutil` | fake IPP and raw printers, scanner and Paperless for tests |
 
 The web interface, the API and the MCP server are thin layers over `internal/hub`, so all three behave the same.
