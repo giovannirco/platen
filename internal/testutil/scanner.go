@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,11 +68,14 @@ type Scanner struct {
 	// flatbed and the feeder (both sides alike) report.
 	PlatenResolutions []int
 	FeederResolutions []int
+	// BlankPages are the positions in each job, starting at 1, of pages that
+	// come out as empty paper.
+	BlankPages []int
 }
 
 type fakeJob struct {
-	page []byte
-	left int
+	page, blank []byte
+	left, sent  int
 }
 
 // FeederCapabilities is Capabilities for a scanner with only a document feeder.
@@ -173,7 +177,8 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 		if s.Feeder || s.DuplexFeeder && bytes.Contains(body, []byte("<pwg:InputSource>Feeder</pwg:InputSource>")) {
 			left = s.FeederPages
 		}
-		s.jobs[id] = &fakeJob{page: page(width, height, s.next, bytes.Contains(body, []byte("Grayscale8"))), left: left}
+		gray := bytes.Contains(body, []byte("Grayscale8"))
+		s.jobs[id] = &fakeJob{page: page(width, height, s.next, gray, true), blank: page(width, height, s.next, gray, false), left: left}
 		if s.OnJob != nil {
 			s.mu.Unlock()
 			s.OnJob()
@@ -212,7 +217,12 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		default:
 			job.left--
+			job.sent++
 			w.Header().Set("Content-Type", "image/jpeg")
+			if slices.Contains(s.BlankPages, job.sent) {
+				_, _ = w.Write(job.blank)
+				return
+			}
 			_, _ = w.Write(job.page)
 		}
 
@@ -221,9 +231,9 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// page draws a test page: paper white with a dark band whose position depends
-// on the page number, so pages can be told apart.
-func page(width, height, n int, gray bool) []byte {
+// page draws a test page: paper white with, when marked, a dark band whose
+// position depends on the page number, so pages can be told apart.
+func page(width, height, n int, gray, marked bool) []byte {
 	var img interface {
 		image.Image
 		Set(x, y int, c color.Color)
@@ -237,7 +247,7 @@ func page(width, height, n int, gray bool) []byte {
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
 			c := color.RGBA{250, 248, 240, 255}
-			if y >= band && y < band+height/20 {
+			if marked && y >= band && y < band+height/20 {
 				c = color.RGBA{30, 60, 160, 255}
 			}
 			img.Set(x, y, c)

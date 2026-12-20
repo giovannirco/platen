@@ -1042,3 +1042,81 @@ func TestEachSourceScansAtItsOwnResolutions(t *testing.T) {
 		t.Errorf("100 dpi from the flatbed: %v", err)
 	}
 }
+
+func TestSkipBlankLeavesOutEmptyFeederPages(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 4
+	f.scanner.BlankPages = []int{2, 4}
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75, SkipBlank: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.Pages) != 2 || sc.SkippedBlank != 2 || !sc.SkipBlank {
+		t.Errorf("%d pages, %d skipped, skip_blank %t: want 2 pages and 2 skipped", len(sc.Pages), sc.SkippedBlank, sc.SkipBlank)
+	}
+	stored, err := f.hub.Scan(sc.ID)
+	if err != nil || stored.SkippedBlank != 2 {
+		t.Errorf("stored scan: %+v %v", stored, err)
+	}
+	all, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all.Pages) != 4 || all.SkippedBlank != 0 {
+		t.Errorf("without skip_blank: %d pages, %d skipped", len(all.Pages), all.SkippedBlank)
+	}
+}
+
+func TestSkipBlankStaysOnWhenAScanIsContinued(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	f.scanner.BlankPages = []int{2}
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75, SkipBlank: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc, err = f.hub.ScanNextPage(ctx, sc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.Pages) != 2 || sc.SkippedBlank != 2 {
+		t.Errorf("%d pages, %d skipped: want 2 and 2", len(sc.Pages), sc.SkippedBlank)
+	}
+}
+
+func TestAScanOfOnlyBlankPagesFails(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 2
+	f.scanner.BlankPages = []int{1, 2}
+	_, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75, SkipBlank: true})
+	if err == nil || !strings.Contains(err.Error(), "blank") || !strings.Contains(err.Error(), "2") {
+		t.Fatalf("err = %v, want an error that says the 2 pages were blank", err)
+	}
+	if scans, _ := f.hub.Scans(10); len(scans) != 0 {
+		t.Errorf("an empty scan was kept: %+v", scans)
+	}
+}
+
+func TestASkippedPageStillCountsForTheBackSides(t *testing.T) {
+	f := newFixture(t, func(c *config.Config) { c.Scanners[0].RotateBackSides = true })
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederPages = 4
+	f.scanner.BlankPages = []int{3}
+	sc, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Duplex: true, Resolution: 75, SkipBlank: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.Pages) != 3 {
+		t.Fatalf("%d pages, want 3", len(sc.Pages))
+	}
+	for i, back := range []bool{false, true, true} {
+		p := sc.Pages[i]
+		if back != (p.Adjust != nil && p.Adjust.Rotate == 180) {
+			t.Errorf("page %d: adjust %+v, back side %t", i+1, p.Adjust, back)
+		}
+	}
+}

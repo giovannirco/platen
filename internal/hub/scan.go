@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/giovannirco/platen/internal/blankpage"
 	"github.com/giovannirco/platen/internal/escl"
 	"github.com/giovannirco/platen/internal/imageadjust"
 	"github.com/giovannirco/platen/internal/paperless"
@@ -39,6 +40,9 @@ type ScanRequest struct {
 	Paper string `json:"paper,omitempty"`
 	// Title names the scan.
 	Title string `json:"title,omitempty"`
+	// SkipBlank leaves out pages that are nearly empty, such as the blank
+	// backs of one-sided sheets in a two-sided feeder scan.
+	SkipBlank bool `json:"skip_blank,omitempty"`
 	// Adjust crops, trims, straightens, rotates or corrects every page scanned
 	// into this scan. The scanned original of each page is kept, so it can be
 	// adjusted again.
@@ -174,7 +178,7 @@ func (h *Hub) StartScan(ctx context.Context, req ScanRequest) (*store.Scan, erro
 	h.scanMu.Lock()
 	sc, err := h.store.CreateScan(store.Scan{
 		Scanner: dev.cfg.ID, Title: strings.TrimSpace(req.Title), Source: req.Source, Duplex: settings.Duplex, Color: req.Color,
-		DPI: req.Resolution, Paper: req.Paper, Adjust: req.Adjust, Via: req.Via,
+		DPI: req.Resolution, Paper: req.Paper, SkipBlank: req.SkipBlank, Adjust: req.Adjust, Via: req.Via,
 	})
 	h.scanMu.Unlock()
 	if err != nil {
@@ -233,14 +237,14 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 	}
 	defer job.Close(context.WithoutCancel(ctx))
 
-	added := 0
+	delivered, kept, skipped := 0, 0, 0
 	for {
 		body, _, err := job.NextDocument(ctx)
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			if added > 0 && ctx.Err() == nil {
+			if delivered > 0 && ctx.Err() == nil {
 				break // a feeder that ran empty answers with an error on some scanners
 			}
 			return err
@@ -248,17 +252,35 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		data, err := io.ReadAll(io.LimitReader(body, 512<<20))
 		body.Close()
 		if err != nil {
-			if added > 0 && ctx.Err() == nil {
+			if delivered > 0 && ctx.Err() == nil {
 				break
 			}
 			return fmt.Errorf("read scanned page: %w", err)
 		}
 		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
-			if added > 0 && ctx.Err() == nil {
+			if delivered > 0 && ctx.Err() == nil {
 				break
 			}
 			return fmt.Errorf("the scanner did not deliver a JPEG image: %w", err)
+		}
+		back := delivered%2 == 1
+		delivered++
+		if sc.SkipBlank {
+			blank, err := isBlank(data)
+			if err != nil {
+				return err
+			}
+			if blank {
+				skipped++
+				if err := h.countSkipped(sc); err != nil {
+					return err
+				}
+				if settings.Source == "Platen" {
+					break
+				}
+				continue
+			}
 		}
 		// A scan takes seconds, and the person may rename the document or remove
 		// a page meanwhile. The page is therefore added to the scan as it is on
@@ -272,7 +294,7 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 			if cur.Adjust != nil {
 				adj = *cur.Adjust
 			}
-			if settings.Duplex && dev.cfg.RotateBackSides && added%2 == 1 {
+			if settings.Duplex && dev.cfg.RotateBackSides && back {
 				adj.Rotate = (adj.Rotate + 180) % 360
 			}
 			if err == nil && !adj.IsZero() {
@@ -287,15 +309,44 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 			return err
 		}
 		*sc = *cur
-		added++
+		kept++
 		h.events.publish("scan", sc.ID, sc)
 		if settings.Source == "Platen" {
 			break // the flatbed holds one page
 		}
 	}
-	if added == 0 {
+	if delivered == 0 {
 		return errors.New("the scanner delivered no page (is there a document in the feeder?)")
 	}
+	if kept == 0 {
+		return fmt.Errorf("every page the scanner delivered was blank (%d skipped); turn skip_blank off to keep them", skipped)
+	}
+	return nil
+}
+
+// isBlank decodes a scanned page and tells whether it is nearly empty.
+func isBlank(data []byte) (bool, error) {
+	img, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return false, fmt.Errorf("decode scanned page: %w", err)
+	}
+	return blankpage.Is(img), nil
+}
+
+// countSkipped records a skipped blank page on the scan as it is on disk now.
+func (h *Hub) countSkipped(sc *store.Scan) error {
+	h.scanMu.Lock()
+	defer h.scanMu.Unlock()
+	cur, err := h.store.Scan(sc.ID)
+	if err != nil {
+		return fmt.Errorf("%w: scan %q was deleted while its next page was scanned", ErrNotFound, sc.ID)
+	}
+	cur.SkippedBlank++
+	if err := h.store.SaveScan(cur); err != nil {
+		return err
+	}
+	*sc = *cur
+	h.events.publish("scan", sc.ID, sc)
 	return nil
 }
 
