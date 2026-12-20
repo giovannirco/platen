@@ -59,7 +59,16 @@ func cmdServe(ctx context.Context, args []string) error {
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	go h.RunMaintenance(ctx)
-	go h.RunAlerts(ctx)
+	alertCtx, stopAlerts := context.WithCancel(ctx)
+	alertsDone := make(chan struct{})
+	go func() {
+		defer close(alertsDone)
+		h.RunAlerts(alertCtx)
+	}()
+	defer func() {
+		stopAlerts()
+		<-alertsDone
+	}()
 	h.ResumeJobs()
 
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
