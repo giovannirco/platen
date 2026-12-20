@@ -49,19 +49,10 @@ type Printer struct {
 	Down atomic.Bool
 
 	mu       sync.Mutex
+	reasons  []string
 	jobs     []*PrintedJob
 	requests int
 	supplies []Supply
-	reasons  []string
-}
-
-// SetStateReasons replaces the printer-state-reasons the printer reports,
-// such as "media-jam-error". None means "none". It may be called while the
-// printer is in use.
-func (p *Printer) SetStateReasons(reasons ...string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.reasons = append([]string(nil), reasons...)
 }
 
 // Supply is an ink or toner the fake printer reports.
@@ -119,6 +110,15 @@ func (p *Printer) Requests() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.requests
+}
+
+// SetStateReasons replaces the printer-state-reasons the printer reports,
+// such as "media-jam-error". None means "none". It may be called while the
+// printer is in use.
+func (p *Printer) SetStateReasons(reasons ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.reasons = append([]string(nil), reasons...)
 }
 
 func keywords(values ...string) []goipp.Value {
