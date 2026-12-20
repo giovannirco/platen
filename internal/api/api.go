@@ -221,9 +221,9 @@ func (s *Server) classify(r *http.Request) access {
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a := s.classify(r)
-		if a == accessOpen && !probePath(r.URL.Path) && forwarded(r) {
+		if a == accessOpen && config.ListenIsLoopback(s.cfg.Server.Listen) && !probePath(r.URL.Path) && forwarded(r) {
 			writeError(w, http.StatusForbidden, "proxied_open",
-				"Platen runs without access tokens, which is only safe for clients on this machine, but this request came through a proxy. Set auth.tokens or auth.trusted_networks to serve it through a proxy.")
+				"Platen runs without access tokens, which is only safe for clients on this machine, but this request came through a proxy. Set auth.tokens, or auth.trusted_networks together with server.trusted_proxies, to serve it through a proxy.")
 			return
 		}
 		if (a == accessOpen || a == accessTrusted) && !probePath(r.URL.Path) && !s.knownHost(r.Host) {
