@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"time"
 )
 
@@ -34,11 +33,12 @@ type Printer struct {
 	WriteTimeout time.Duration
 }
 
-// Open connects to the printer. Canceling ctx aborts the job. Close the
-// returned writer when the job is written: only then has it all been sent.
+// Open connects to the printer. Canceling ctx aborts the job; a write to a
+// device file that is already waiting on the printer finishes first. Close
+// the returned writer when the job is written: only then has it all been sent.
 func (p Printer) Open(ctx context.Context) (io.WriteCloser, error) {
 	if p.Device != "" {
-		f, err := os.OpenFile(p.Device, os.O_WRONLY, 0)
+		f, err := openDevice(p.Device)
 		if err != nil {
 			return nil, fmt.Errorf("open printer device: %w", err)
 		}
