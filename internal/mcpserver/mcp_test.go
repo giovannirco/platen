@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"net/http/httptest"
@@ -448,5 +449,32 @@ func TestAdjustScanPage(t *testing.T) {
 	}
 	if res, _ := call(t, cs, "adjust_scan_page", map[string]any{"scan_id": id, "rotate": 45}); !res.IsError {
 		t.Error("rotate 45 was accepted")
+	}
+}
+
+func TestScanResolutionsComeFromTheSourcesOfEachScanner(t *testing.T) {
+	f := newFixture(t)
+	f.scanner.DuplexFeeder = true
+	f.scanner.FeederResolutions = []int{150, 200}
+	cs := connect(t, f, nil)
+	_, out := call(t, cs, "list_devices", nil)
+	scanner := out["scanners"].([]any)[0].(map[string]any)
+	detail, _ := scanner["sources_detail"].(map[string]any)
+	feeder, _ := detail["feeder"].(map[string]any)
+	if fmt.Sprint(feeder["resolutions"]) != "[150 200]" || detail["flatbed"] == nil {
+		t.Errorf("list_devices scanner: %v", scanner)
+	}
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name != "scan_document" {
+			continue
+		}
+		raw, _ := json.Marshal(tool.InputSchema)
+		if !strings.Contains(string(raw), "sources_detail") {
+			t.Errorf("scan_document does not say where valid resolutions come from: %s", raw)
+		}
 	}
 }
