@@ -64,7 +64,7 @@ alerts:
 | Event | When |
 |---|---|
 | `ink_low` | a supply falls below `ink_below`, or below the level the printer itself calls low |
-| `ink_ok` | that supply is above it again (refilled) |
+| `ink_ok` | that supply is at least 5 points above `ink_below` again (refilled), so a level wavering around the threshold doesn't send a stream of alerts |
 | `printer_error` | the printer reports a problem in `printer-state-reasons`, such as `media-jam`, `media-empty`, `cover-open` or `marker-supply-empty`: errors, warnings and reasons without a severity suffix, which IPP counts as errors. Reports, `marker-supply-low`/`toner-low` (covered by `ink_low`) and CUPS's own `cups-*` reasons are left out |
 | `printer_error_cleared` | that problem is gone |
 | `printer_offline` | the printer did not answer two checks in a row (a printer that sleeps so deeply it stops answering counts too) |

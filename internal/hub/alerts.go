@@ -47,6 +47,8 @@ var webhookClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
+const inkOkMargin = 5
+
 var alertRetryDelays = []time.Duration{0, time.Second, 2 * time.Second}
 
 var reasonText = map[string]string{
@@ -142,6 +144,9 @@ func (h *Hub) checkPrinter(ctx context.Context, dev *printerDev, st *printerAler
 			continue
 		}
 		low := m.Level < h.cfg.Alerts.InkBelow || (m.Low > 0 && m.Level <= m.Low)
+		if st.Low[m.Name] && m.Level < h.cfg.Alerts.InkBelow+inkOkMargin {
+			low = true
+		}
 		if low == st.Low[m.Name] {
 			continue
 		}

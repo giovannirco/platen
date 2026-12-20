@@ -302,3 +302,22 @@ func TestAlertsDoNotFollowRedirects(t *testing.T) {
 		})
 	}
 }
+
+func TestAlertsInkOkNeedsFivePointsAboveTheThreshold(t *testing.T) {
+	f, r := newAlertFixture(t)
+	ctx := context.Background()
+	cyan := func(level int) testutil.Supply {
+		return testutil.Supply{Name: "Cyan", Type: "ink-cartridge", Color: "#00FFFF", Level: level, Low: 5}
+	}
+	f.raster.SetSupplies(cyan(14))
+	f.hub.CheckAlerts(ctx)
+	expectAlerts(t, r, map[string]any{"event": "ink_low", "percent": 14.0})
+	for _, level := range []int{15, 19, 13, 17} {
+		f.raster.SetSupplies(cyan(level))
+		f.hub.CheckAlerts(ctx)
+		expectAlerts(t, r)
+	}
+	f.raster.SetSupplies(cyan(20))
+	f.hub.CheckAlerts(ctx)
+	expectAlerts(t, r, map[string]any{"event": "ink_ok", "percent": 20.0})
+}
