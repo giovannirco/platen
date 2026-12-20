@@ -170,6 +170,17 @@ func (s *textSource) Render(i int, _ render.Target) (image.Image, error) {
 }
 func (s *textSource) Close() {}
 
+type testPageSource struct {
+	page render.TestPage
+	dpi  int
+}
+
+func (s testPageSource) Pages() int { return 1 }
+func (s testPageSource) Render(_ int, t render.Target) (image.Image, error) {
+	return render.DrawTestPage(t, s.dpi, s.page)
+}
+func (s testPageSource) Close() {}
+
 // plan is a print job that has been checked and is ready to send.
 type plan struct {
 	dev   *printerDev
@@ -239,6 +250,11 @@ func (h *Hub) Print(ctx context.Context, req PrintRequest) (*PrintResult, error)
 	if err != nil {
 		return nil, err
 	}
+	return h.printDocument(ctx, dev, attrs, doc, req)
+}
+
+// printDocument plans and submits a loaded document.
+func (h *Hub) printDocument(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc *document, req PrintRequest) (*PrintResult, error) {
 	pl, err := h.plan(ctx, dev, attrs, doc, req)
 	if err != nil {
 		return nil, err
@@ -450,6 +466,8 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			return nil, invalid("the text can't be laid out: %v", err)
 		}
 		pl.source = &textSource{layout: layout, target: t}
+	case "test-page":
+		pl.source = testPageSource{page: doc.testPage, dpi: renderDPI}
 	}
 	pl.total = 1
 	if pl.source != nil {

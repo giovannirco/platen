@@ -48,6 +48,29 @@ type Printer struct {
 	mu       sync.Mutex
 	jobs     []*PrintedJob
 	requests int
+	supplies []Supply
+}
+
+// Supply is an ink or toner the fake printer reports.
+type Supply struct {
+	Name, Type, Color string
+	// Level is the fill level in percent, Low the level the printer calls low.
+	Level, Low int
+}
+
+var defaultSupplies = []Supply{
+	{Name: "Black", Type: "ink-cartridge", Color: "#000000", Level: 70, Low: -1},
+	{Name: "Cyan", Type: "ink-cartridge", Color: "#00CFFF", Level: 50, Low: -1},
+	{Name: "Magenta", Type: "ink-cartridge", Color: "#F200FF", Level: 8, Low: -1},
+	{Name: "Yellow", Type: "ink-cartridge", Color: "#FFDA00", Level: 50, Low: -1},
+}
+
+// SetSupplies replaces the supplies the printer reports. It may be called
+// while the printer is in use.
+func (p *Printer) SetSupplies(supplies ...Supply) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.supplies = append([]Supply(nil), supplies...)
 }
 
 // NewRasterPrinter returns a printer like an AirPrint inkjet: it takes raster
@@ -258,8 +281,24 @@ func (p *Printer) printerAttributes(resp *goipp.Message) {
 	a.Add(attr("pwg-raster-document-resolution-supported", goipp.TagResolution, goipp.Resolution{Xres: 600, Yres: 600, Units: goipp.UnitsDpi}))
 	a.Add(attr("pwg-raster-document-type-supported", goipp.TagKeyword, keywords("srgb_8", "sgray_8")...))
 	a.Add(attr("pwg-raster-document-sheet-back", goipp.TagKeyword, goipp.String("rotated")))
-	a.Add(attr("marker-names", goipp.TagName, keywords("Black", "Cyan", "Magenta", "Yellow")...))
-	a.Add(attr("marker-types", goipp.TagKeyword, keywords("ink-cartridge", "ink-cartridge", "ink-cartridge", "ink-cartridge")...))
-	a.Add(attr("marker-colors", goipp.TagName, keywords("#000000", "#00CFFF", "#F200FF", "#FFDA00")...))
-	a.Add(attr("marker-levels", goipp.TagInteger, goipp.Integer(70), goipp.Integer(50), goipp.Integer(8), goipp.Integer(50)))
+	p.mu.Lock()
+	supplies := p.supplies
+	p.mu.Unlock()
+	if supplies == nil {
+		supplies = defaultSupplies
+	}
+	if len(supplies) == 0 {
+		return
+	}
+	var names, types, colors []string
+	var levels, lows []goipp.Value
+	for _, s := range supplies {
+		names, types, colors = append(names, s.Name), append(types, s.Type), append(colors, s.Color)
+		levels, lows = append(levels, goipp.Integer(s.Level)), append(lows, goipp.Integer(s.Low))
+	}
+	a.Add(attr("marker-names", goipp.TagName, keywords(names...)...))
+	a.Add(attr("marker-types", goipp.TagKeyword, keywords(types...)...))
+	a.Add(attr("marker-colors", goipp.TagName, keywords(colors...)...))
+	a.Add(attr("marker-levels", goipp.TagInteger, levels...))
+	a.Add(attr("marker-low-levels", goipp.TagInteger, lows...))
 }
