@@ -147,3 +147,24 @@ func TestTrimAfterCrop(t *testing.T) {
 		t.Errorf("size %v, want about 200x600", b.Size())
 	}
 }
+
+func TestTrimBoundsSaysWhereTrimCuts(t *testing.T) {
+	card := image.Rect(100, 80, 440, 300)
+	img := pageOnBackground(1000, 1400, card, 250, 0)
+	for y := card.Min.Y; y < card.Max.Y; y++ {
+		for x := card.Min.X; x < card.Max.X; x++ {
+			img.Pix[y*img.Stride+x] = 60
+		}
+	}
+	got := TrimBounds(img)
+	if abs(got.Min.X-card.Min.X) > 4 || abs(got.Min.Y-card.Min.Y) > 4 || abs(got.Max.X-card.Max.X) > 4 || abs(got.Max.Y-card.Max.Y) > 4 {
+		t.Errorf("bounds %v, card at %v", got, card)
+	}
+	if trimmed := Apply(img, Settings{Trim: true}).Bounds(); trimmed.Dx() != got.Dx() || trimmed.Dy() != got.Dy() {
+		t.Errorf("Trim cuts %v, TrimBounds says %v", trimmed, got)
+	}
+	blank := image.NewGray(image.Rect(0, 0, 300, 200))
+	if got := TrimBounds(blank); got != blank.Bounds() {
+		t.Errorf("a page without a border: %v", got)
+	}
+}

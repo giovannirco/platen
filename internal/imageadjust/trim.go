@@ -15,6 +15,11 @@ const (
 	trimMinSide = 0.1
 )
 
+// TrimBounds returns the part of the image that Trim keeps, without copying
+// anything: the document on the scanner background, or the whole image when
+// there is no border to cut.
+func TrimBounds(img image.Image) image.Rectangle { return trimBounds(img) }
+
 // trimBounds finds the document on the scanner background: the largest
 // block of rows and columns that differ from the tone along the edges of
 // the scan. A thin shadow along an edge is ignored. When the block has the
