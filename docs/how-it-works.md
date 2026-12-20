@@ -47,7 +47,7 @@ For two-sided printing the printer says how it wants the back of each sheet (`pw
 
 Scanners are driven with **eSCL**, the protocol behind AirScan and Mopria Scan. It is HTTP and XML:
 
-1. `GET /eSCL/ScannerCapabilities`: sources, resolutions, colour modes, sizes.
+1. `GET /eSCL/ScannerCapabilities`: sources, resolutions, colour modes, sizes. Each source (flatbed, feeder, two-sided feeder) has its own, and the scanner status reports them per source in `sources_detail`.
 2. `POST /eSCL/ScanJobs` with the scan settings; the answer names the job.
 3. `GET <job>/NextDocument` returns a page; a feeder returns one page per request until it is empty.
 
