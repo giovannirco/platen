@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.2.2](https://github.com/giovannirco/platen/releases/tag/v0.2.2) — 2026-12-20
 
 ### Added
 
