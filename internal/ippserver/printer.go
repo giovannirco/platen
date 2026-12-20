@@ -78,8 +78,6 @@ func capabilitiesOf(cfg *config.Config, st hub.PrinterStatus) capabilities {
 		c.qualities = []int{4}
 	}
 	sort.Ints(c.qualities)
-	// Raster documents are decoded in memory, so clients render at 300 dpi, or
-	// up to 600 dpi when the printer prints that finely.
 	c.resolutions = []int{300}
 	for _, dpi := range p.RasterDPI {
 		if dpi > 300 && dpi <= 600 && !containsInt(c.resolutions, dpi) {
@@ -199,6 +197,27 @@ func (s *Server) addPrinterAttributes(r *request, st hub.PrinterStatus) {
 
 	all := goipp.Attributes{
 		kw("charset-configured", goipp.TagCharset, "utf-8"),
+		goipp.MakeAttr("color-supported", goipp.TagBoolean, goipp.Boolean(c.color)),
+		goipp.MakeAttr("finishings-default", goipp.TagEnum, goipp.Integer(3)),
+		goipp.MakeAttr("finishings-supported", goipp.TagEnum, goipp.Integer(3)),
+		kw("media-source-supported", goipp.TagKeyword, "auto"),
+		kw("media-type-supported", goipp.TagKeyword, "stationery"),
+		kw("multiple-operation-time-out-action", goipp.TagKeyword, "abort-job"),
+		kw("output-bin-default", goipp.TagKeyword, "face-down"),
+		kw("output-bin-supported", goipp.TagKeyword, "face-down"),
+		goipp.MakeAttr("page-ranges-supported", goipp.TagBoolean, goipp.Boolean(true)),
+		goipp.MakeAttr("preferred-attributes-supported", goipp.TagBoolean, goipp.Boolean(false)),
+		kw("print-content-optimize-default", goipp.TagKeyword, "auto"),
+		kw("print-content-optimize-supported", goipp.TagKeyword, "auto"),
+		kw("print-rendering-intent-default", goipp.TagKeyword, "auto"),
+		kw("print-rendering-intent-supported", goipp.TagKeyword, "auto"),
+		goipp.MakeAttr("printer-config-change-date-time", goipp.TagDateTime, goipp.Time{Time: s.started}),
+		goipp.MakeAttr("printer-geo-location", goipp.TagUnknown, goipp.Void{}),
+		kw("printer-get-attributes-supported", goipp.TagKeyword, "document-format"),
+		kw("printer-organization", goipp.TagText, ""),
+		kw("printer-organizational-unit", goipp.TagText, ""),
+		goipp.MakeAttr("printer-state-change-date-time", goipp.TagDateTime, goipp.Time{Time: s.started}),
+		integer("printer-state-change-time", 1),
 		kw("charset-supported", goipp.TagCharset, "utf-8", "us-ascii"),
 		kw("compression-supported", goipp.TagKeyword, "none"),
 		integer("copies-default", 1),
@@ -231,7 +250,7 @@ func (s *Server) addPrinterAttributes(r *request, st hub.PrinterStatus) {
 		integer("multiple-operation-time-out", 60),
 		kw("natural-language-configured", goipp.TagLanguage, "en"),
 		goipp.MakeAttr("operations-supported", goipp.TagEnum, ops[0], ops[1:]...),
-		integer("orientation-requested-default", 3),
+		goipp.MakeAttr("orientation-requested-default", goipp.TagEnum, goipp.Integer(3)),
 		goipp.MakeAttr("orientation-requested-supported", goipp.TagEnum, goipp.Integer(3)),
 		integer("pages-per-minute", 1),
 		kw("pdl-override-supported", goipp.TagKeyword, "attempted"),

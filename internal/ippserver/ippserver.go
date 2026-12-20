@@ -127,8 +127,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		resp.Operation.Add(goipp.MakeAttr("status-message", goipp.TagText, goipp.String(truncate(f.message, 255))))
 		resp.Job, resp.Printer = nil, nil
 	}
-	// A client still sending its document would otherwise see the connection
-	// break instead of the answer.
 	_, _ = io.Copy(io.Discard, body)
 	out, err := resp.EncodeBytes()
 	if err != nil {
@@ -145,12 +143,18 @@ func (s *Server) handle(ctx context.Context, r *request) error {
 	if major := r.msg.Version.Major(); major < 1 || major > 2 {
 		return fail(goipp.StatusErrorVersionNotSupported, "IPP version %s is not supported; use 1.1 or 2.0", r.msg.Version)
 	}
+	if r.msg.RequestID == 0 {
+		return fail(goipp.StatusErrorBadRequest, "request-id 0 is not allowed")
+	}
 	ops := r.msg.Operation
 	if len(ops) < 2 || ops[0].Name != "attributes-charset" || ops[1].Name != "attributes-natural-language" {
 		return fail(goipp.StatusErrorBadRequest, "the request must start with attributes-charset and attributes-natural-language")
 	}
 	if cs := strings.ToLower(r.str("attributes-charset")); cs != "utf-8" && cs != "us-ascii" {
 		return fail(goipp.StatusErrorCharset, "charset %q is not supported; use utf-8", cs)
+	}
+	if r.str("printer-uri") == "" && r.str("job-uri") == "" {
+		return fail(goipp.StatusErrorBadRequest, "the request names no printer-uri or job-uri")
 	}
 	st, err := s.hub.Printer(ctx, r.printer)
 	if err != nil {
@@ -380,10 +384,17 @@ func (s *Server) getJobs(r *request) error {
 			limit = int(n)
 		}
 	}
+	mine := false
+	if v := r.op["my-jobs"]; len(v) > 0 {
+		b, _ := v[0].V.(goipp.Boolean)
+		mine = bool(b)
+	}
 	requested := r.requested([]string{"job-id", "job-uri"})
 	for _, j := range s.list(r.printer) {
-		state, _, _ := s.state(j)
-		if done := jobStates[state] >= 7; done != (which == "completed") {
+		if mine && j.user != r.str("requesting-user-name") {
+			continue
+		}
+		if s.status(j).done() != (which == "completed") {
 			continue
 		}
 		var g goipp.Attributes
@@ -413,9 +424,8 @@ func (s *Server) cancelJob(ctx context.Context, r *request) error {
 	if err != nil {
 		return err
 	}
-	state, _, _ := s.state(j)
-	if jobStates[state] >= 7 {
-		return fail(goipp.StatusErrorNotPossible, "job %d is already %s", j.id, state)
+	if st := s.status(j); st.done() {
+		return fail(goipp.StatusErrorNotPossible, "job %d is already %s", j.id, st.state)
 	}
 	s.mu.Lock()
 	platenID := j.platenID
