@@ -62,16 +62,8 @@ func (p *RawPrinter) WaitJob(t *testing.T) []byte {
 	}
 }
 
-// WaitConnection waits until a sender has connected, failing the test after a
-// minute without one.
-func (p *RawPrinter) WaitConnection(t *testing.T) {
-	t.Helper()
-	select {
-	case <-p.connected:
-	case <-time.After(time.Minute):
-		t.Fatal("nothing connected to the raw printer")
-	}
-}
+// Connections delivers a value each time a sender connects.
+func (p *RawPrinter) Connections() <-chan struct{} { return p.connected }
 
 func (p *RawPrinter) serve() {
 	for {

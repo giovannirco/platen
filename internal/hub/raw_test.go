@@ -287,9 +287,15 @@ func TestRawJobOutlivesTheRequest(t *testing.T) {
 		_, err := f.hub.Print(ctx, hub.PrintRequest{Printer: "old-laser", Source: hub.Source{Data: testPDF(t, 6), Name: "long.pdf"}})
 		done <- err
 	}()
-	f.laser.WaitConnection(t)
-	cancel()
-	if err := <-done; err != nil {
+	var err error
+	select {
+	case <-f.laser.Connections():
+		cancel()
+		err = <-done
+	case err = <-done:
+		t.Fatalf("the job ended before reaching the printer: %v", err)
+	}
+	if err != nil {
 		t.Errorf("the job failed when the caller went away: %v", err)
 	}
 	job := f.laser.WaitJob(t)
