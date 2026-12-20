@@ -17,10 +17,11 @@ type RawPrinter struct {
 	// jammed printer does.
 	Stall atomic.Bool
 
-	mu   sync.Mutex
-	jobs [][]byte
-	done chan []byte
-	quit chan struct{}
+	mu        sync.Mutex
+	jobs      [][]byte
+	done      chan []byte
+	connected chan struct{}
+	quit      chan struct{}
 }
 
 // NewRawPrinter starts a fake raw printer on a loopback port.
@@ -29,7 +30,7 @@ func NewRawPrinter(t *testing.T) *RawPrinter {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &RawPrinter{ln: ln, done: make(chan []byte, 64), quit: make(chan struct{})}
+	p := &RawPrinter{ln: ln, done: make(chan []byte, 64), connected: make(chan struct{}, 64), quit: make(chan struct{})}
 	go p.serve()
 	t.Cleanup(func() {
 		close(p.quit)
@@ -61,11 +62,26 @@ func (p *RawPrinter) WaitJob(t *testing.T) []byte {
 	}
 }
 
+// WaitConnection waits until a sender has connected, failing the test after a
+// few seconds without one.
+func (p *RawPrinter) WaitConnection(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.connected:
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing connected to the raw printer")
+	}
+}
+
 func (p *RawPrinter) serve() {
 	for {
 		conn, err := p.ln.Accept()
 		if err != nil {
 			return
+		}
+		select {
+		case p.connected <- struct{}{}:
+		default:
 		}
 		go func() {
 			defer conn.Close()
