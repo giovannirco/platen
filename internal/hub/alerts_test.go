@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -266,4 +267,38 @@ func TestAlertsNameTheKindOfSupply(t *testing.T) {
 		map[string]any{"message": "Drum Unit on Laser is at 9%"},
 		map[string]any{"message": "Cyan Toner on Laser is at 9%"},
 	)
+}
+
+func TestAlertsDoNotFollowRedirects(t *testing.T) {
+	for _, code := range []int{http.StatusTemporaryRedirect, http.StatusFound} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			var elsewhere atomic.Int32
+			other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere.Add(1) }))
+			t.Cleanup(other.Close)
+			var redirect atomic.Bool
+			redirect.Store(true)
+			r := newReceiver(t)
+			hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if redirect.Load() {
+					http.Redirect(w, req, other.URL+"/stolen", code)
+					return
+				}
+				r.Config.Handler.ServeHTTP(w, req)
+			}))
+			t.Cleanup(hook.Close)
+			f := newFixture(t, func(c *config.Config) { c.Alerts = config.Alerts{WebhookURL: hook.URL + "/hook/secret-id"} })
+			f.raster.SetSupplies(testutil.Supply{Name: "Black", Type: "ink-cartridge", Level: 70, Low: 5})
+			f.pdf.SetSupplies(testutil.Supply{Name: "Black Toner", Type: "toner", Level: 80, Low: 10})
+			f.raster.SetStateReasons("media-jam-error")
+			ctx := context.Background()
+			f.hub.CheckAlerts(ctx)
+			if n := elsewhere.Load(); n != 0 {
+				t.Fatalf("the alert followed the redirect to another server %d time(s)", n)
+			}
+			expectAlerts(t, r)
+			redirect.Store(false)
+			f.hub.CheckAlerts(ctx)
+			expectAlerts(t, r, map[string]any{"event": "printer_error", "reason": "media-jam"})
+		})
+	}
 }
