@@ -20,7 +20,7 @@ Platen does not start an open service on a non-loopback address.
 
 - With no `auth.tokens` and no `auth.trusted_networks`, `platen serve` listens only on a loopback address (`127.0.0.1`, `::1`, `localhost`).
 - `:8080`, `0.0.0.0` and any other non-loopback address are refused in that configuration.
-- Without tokens, Platen refuses requests that carry `X-Forwarded-For`, `Forwarded` or `X-Real-IP`: a reverse proxy or tunnel on the same machine would otherwise hand every client behind it the loopback exception. To serve through a proxy, set a token or a trusted network.
+- On a loopback address without tokens, Platen refuses requests that carry `X-Forwarded-For`, `Forwarded` or `X-Real-IP`: a reverse proxy or tunnel on the same machine would otherwise hand every client behind it the loopback exception. This only catches proxies that add one of those headers (plain nginx `proxy_pass` does not), so whenever a proxy or tunnel is involved, set a token, or a trusted network together with `server.trusted_proxies`.
 - The same refusal is lifted only by an explicit opt-in: `auth.open: true`, `--insecure-open`, or `PLATEN_ALLOW_OPEN=1`. Those three are the same gate. A warning is written at startup. Setting the variable to `0` or `false` does not enable it and does not turn a yaml opt-in off.
 - `deploy/compose.yaml` publishes `127.0.0.1:8080:8080` and refuses to start unless `PLATEN_AUTH_TOKENS` and `PLATEN_STATE_SECRET` are set. Inside the container the process listens on every interface so Docker can publish the port; that is why the token is mandatory even when the host port is loopback-only. To reach Platen from other machines, publish one explicit host address and keep the token.
 
