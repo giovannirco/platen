@@ -172,7 +172,7 @@ func (h *Hub) StartScan(ctx context.Context, req ScanRequest) (*store.Scan, erro
 
 	h.scanMu.Lock()
 	sc, err := h.store.CreateScan(store.Scan{
-		Scanner: dev.cfg.ID, Title: strings.TrimSpace(req.Title), Source: req.Source, Color: req.Color,
+		Scanner: dev.cfg.ID, Title: strings.TrimSpace(req.Title), Source: req.Source, Duplex: settings.Duplex, Color: req.Color,
 		DPI: req.Resolution, Paper: req.Paper, Adjust: req.Adjust, Via: req.Via,
 	})
 	h.scanMu.Unlock()
@@ -202,7 +202,7 @@ func (h *Hub) ScanNextPage(ctx context.Context, id string) (*store.Scan, error) 
 	if err != nil {
 		return nil, fmt.Errorf("scanner %s is not reachable: %w", dev.cfg.ID, err)
 	}
-	req := ScanRequest{Source: sc.Source, Color: sc.Color, Resolution: sc.DPI, Paper: sc.Paper}
+	req := ScanRequest{Source: sc.Source, Duplex: sc.Duplex, Color: sc.Color, Resolution: sc.DPI, Paper: sc.Paper}
 	settings, err := scanSettings(&req, caps)
 	if err != nil {
 		return nil, err

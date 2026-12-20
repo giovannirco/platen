@@ -362,9 +362,11 @@ type ScannerStatus struct {
 	FeederState  string `json:"feeder_state,omitempty"`
 	MakeAndModel string `json:"make_and_model,omitempty"`
 	// Sources lists what can be scanned from: flatbed, feeder.
-	Sources     []string `json:"sources,omitempty"`
-	Resolutions []int    `json:"resolutions,omitempty"`
-	ColorModes  []string `json:"color_modes,omitempty"` // color, gray
+	Sources []string `json:"sources,omitempty"`
+	// FeederDuplex tells that the feeder can scan both sides of each sheet.
+	FeederDuplex bool     `json:"feeder_duplex,omitempty"`
+	Resolutions  []int    `json:"resolutions,omitempty"`
+	ColorModes   []string `json:"color_modes,omitempty"` // color, gray
 	// MaxWidthMM and MaxHeightMM give the size of the flatbed (or feeder) area.
 	MaxWidthMM  float64 `json:"max_width_mm,omitempty"`
 	MaxHeightMM float64 `json:"max_height_mm,omitempty"`
@@ -452,6 +454,7 @@ func (h *Hub) scannerStatus(ctx context.Context, s *scannerDev) ScannerStatus {
 	}
 	if caps.Feeder != nil {
 		st.Sources = append(st.Sources, "feeder")
+		st.FeederDuplex = caps.FeederDuplex != nil
 		if in == nil {
 			in = caps.Feeder
 		}

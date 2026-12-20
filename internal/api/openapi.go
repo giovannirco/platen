@@ -137,7 +137,7 @@ func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {
 				"Adjust": object(m{"rotate": m{"type": "integer", "enum": []int{0, 90, 180, 270}, "description": "Clockwise, in degrees."},
 					"auto_levels": m{"type": "boolean", "description": "Stretch the tones to black and white; helps faint pages."},
 					"brightness":  m{"type": "integer", "minimum": -100, "maximum": 100}, "contrast": m{"type": "integer", "minimum": -100, "maximum": 100}}),
-				"Scan": object(m{"id": str, "scanner": str, "title": str, "source": str, "color": str, "dpi": integer, "paper": str,
+				"Scan": object(m{"id": str, "scanner": str, "title": str, "source": str, "duplex": boolean, "color": str, "dpi": integer, "paper": str,
 					"adjust":     ref("Adjust"),
 					"pages":      m{"type": "array", "items": object(m{"id": str, "width": integer, "height": integer, "bytes": integer, "adjust": ref("Adjust")})},
 					"document":   object(m{"format": str, "bytes": integer, "pages": integer}),

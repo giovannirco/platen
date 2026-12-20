@@ -158,7 +158,8 @@ type Scan struct {
 	Scanner string `json:"scanner"`
 	Title   string `json:"title,omitempty"`
 	Source  string `json:"source"` // flatbed or feeder
-	Color   string `json:"color"`  // color or gray
+	Duplex  bool   `json:"duplex,omitempty"`
+	Color   string `json:"color"` // color or gray
 	DPI     int    `json:"dpi"`
 	Paper   string `json:"paper"`
 	// Adjust is applied to every page scanned into this scan.
