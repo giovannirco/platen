@@ -71,7 +71,7 @@ type PrintJob struct {
 	Printer    string    `json:"printer"`
 	PrinterJob int       `json:"printer_job_id"`
 	Title      string    `json:"title"`
-	Source     string    `json:"source"` // upload, url, file, paperless, text, scan
+	Source     string    `json:"source"` // upload, url, file, paperless, text, scan, test-page
 	Format     string    `json:"format"` // what was sent to the printer
 	Pages      int       `json:"pages"`
 	Copies     int       `json:"copies"`

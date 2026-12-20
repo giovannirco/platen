@@ -48,12 +48,11 @@ type Source struct {
 
 // document is a loaded source.
 type document struct {
-	name string
-	kind string // pdf, jpeg, image, text, test-page
-	mime string
-	data []byte
-	from string // upload, url, file, paperless, scan, text, test-page
-	// testPage is what a test page shows; Platen draws it at the sheet's size.
+	name     string
+	kind     string // pdf, jpeg, image, text, test-page
+	mime     string
+	data     []byte
+	from     string // upload, url, file, paperless, scan, text, test-page
 	testPage render.TestPage
 }
 
