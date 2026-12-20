@@ -150,7 +150,7 @@ func (h *Hub) ResumeJobs() {
 			continue
 		}
 		dev, ok := h.printers[j.Printer]
-		if !ok || time.Since(j.CreatedAt) > 2*time.Hour {
+		if !ok || dev.cfg.Raw != nil || time.Since(j.CreatedAt) > 2*time.Hour {
 			h.updateJob(j.ID, "unknown", "Platen was not running when this job finished")
 			continue
 		}

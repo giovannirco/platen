@@ -254,3 +254,26 @@ func TestRawPrintersHaveNoQueue(t *testing.T) {
 		t.Errorf("cancel a raw job: %v", err)
 	}
 }
+
+func TestResumeJobsOfAPrinterNowRaw(t *testing.T) {
+	f := newFixture(t, nil)
+	f.pdf.Pending = true
+	if _, err := f.hub.Print(context.Background(), hub.PrintRequest{Printer: "laser", Source: hub.Source{Data: testPDF(t, 1), Name: "a.pdf"}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Server.DataDir = f.dataDir
+	cfg.Printers = []config.Printer{{ID: "laser", Raw: &config.RawPrinter{Address: testutil.NewRawPrinter(t).Addr(), Language: "pcl"}}}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	h, err := hub.New(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	h.ResumeJobs()
+	if job := h.History(1)[0]; job.State != "unknown" {
+		t.Errorf("a job left on a printer that is now raw: %+v", job)
+	}
+}
