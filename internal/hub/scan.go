@@ -550,6 +550,16 @@ func (h *Hub) FinishScan(id, format string) (*store.Scan, error) {
 
 // ScanFilename suggests a file name for the finished document of a scan.
 func ScanFilename(sc *store.Scan) string {
+	base := scanBase(sc)
+	if sc.Document != nil && sc.Document.Format == "jpeg" {
+		return base + ".jpg"
+	}
+	return base + ".pdf"
+}
+
+// scanBase is the file name of a scan without an extension: its title made
+// safe for a file name, or the time it was made.
+func scanBase(sc *store.Scan) string {
 	base := strings.Map(func(r rune) rune {
 		switch {
 		case r == '/' || r == '\\' || r == ':' || r == '"' || r < 0x20:
@@ -560,10 +570,7 @@ func ScanFilename(sc *store.Scan) string {
 	if base == "" {
 		base = "scan-" + sc.CreatedAt.Format("2006-01-02-150405")
 	}
-	if sc.Document != nil && sc.Document.Format == "jpeg" {
-		return base + ".jpg"
-	}
-	return base + ".pdf"
+	return base
 }
 
 // PageImage returns a page of a scan as JPEG. maxSide > 0 returns a smaller
