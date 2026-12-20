@@ -334,28 +334,9 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		return nil, invalid("the printer prints at most %d copies per job", attrs.MaxCopies)
 	}
 
-	// Paper.
-	name := strings.ToLower(strings.TrimSpace(req.Media))
-	if alias, ok := mediaAliases[name]; ok {
-		name = alias
-	}
-	if name == "" {
-		// media-default is what the printer is set up for. media-ready is only a
-		// fallback: print servers such as CUPS list every size there.
-		name = attrs.MediaDefault
-		if name == "" && len(attrs.MediaReady) > 0 {
-			name = attrs.MediaReady[0]
-		}
-		if name == "" {
-			name = "iso_a4_210x297mm"
-		}
-	}
-	media, ok := ipp.ParseMedia(name)
-	if !ok {
-		return nil, invalid("paper size %q: use a4, letter, legal, a5, 4x6, 5x7 or a PWG name such as iso_a4_210x297mm", req.Media)
-	}
-	if len(attrs.Media) > 0 && !contains(attrs.Media, media.Name) {
-		return nil, invalid("the printer has no paper size %q (it offers: %s)", media.Name, joinMax(attrs.Media, 8))
+	media, err := printMedia(attrs, req.Media)
+	if err != nil {
+		return nil, err
 	}
 	pl.media = media
 
@@ -512,6 +493,33 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 	}
 	pl.sheets = (len(pl.pages) + perSheet - 1) / perSheet * pl.copies
 	return pl, nil
+}
+
+// printMedia resolves the paper size asked for, or the one the printer is set up for.
+func printMedia(attrs *ipp.Printer, want string) (ipp.Media, error) {
+	name := strings.ToLower(strings.TrimSpace(want))
+	if alias, ok := mediaAliases[name]; ok {
+		name = alias
+	}
+	if name == "" {
+		// media-default is what the printer is set up for. media-ready is only a
+		// fallback: print servers such as CUPS list every size there.
+		name = attrs.MediaDefault
+		if name == "" && len(attrs.MediaReady) > 0 {
+			name = attrs.MediaReady[0]
+		}
+		if name == "" {
+			name = "iso_a4_210x297mm"
+		}
+	}
+	media, ok := ipp.ParseMedia(name)
+	if !ok {
+		return media, invalid("paper size %q: use a4, letter, legal, a5, 4x6, 5x7 or a PWG name such as iso_a4_210x297mm", want)
+	}
+	if len(attrs.Media) > 0 && !contains(attrs.Media, media.Name) {
+		return media, invalid("the printer has no paper size %q (it offers: %s)", media.Name, joinMax(attrs.Media, 8))
+	}
+	return media, nil
 }
 
 // pickResolution chooses the resolution sent to the printer and how much the
