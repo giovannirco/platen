@@ -391,6 +391,15 @@ func (h *Hub) QueueJobs(ctx context.Context, id, which string, limit int) ([]ipp
 // History returns Platen's own record of print jobs, newest first.
 func (h *Hub) History(limit int) []store.PrintJob { return h.store.Jobs(limit) }
 
+// Job returns one job from Platen's history.
+func (h *Hub) Job(id string) (store.PrintJob, error) {
+	rec, err := h.store.Job(id)
+	if err != nil {
+		return rec, fmt.Errorf("%w: job %q", ErrNotFound, id)
+	}
+	return rec, nil
+}
+
 // ---- scanners ----------------------------------------------------------------
 
 // ScannerStatus is a scanner as callers see it.

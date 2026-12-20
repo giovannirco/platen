@@ -49,7 +49,7 @@ type Source struct {
 // document is a loaded source.
 type document struct {
 	name     string
-	kind     string // pdf, jpeg, image, text, test-page
+	kind     string // pdf, jpeg, image, raster, text, test-page
 	mime     string
 	data     []byte
 	from     string // upload, url, file, paperless, scan, text, test-page
@@ -170,6 +170,12 @@ func (h *Hub) load(ctx context.Context, src Source) (*document, error) {
 func sniff(data []byte, declared string) (kind, mimeType string) {
 	if bytes.HasPrefix(data, []byte("%PDF-")) || bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-")) {
 		return "pdf", "application/pdf"
+	}
+	switch {
+	case bytes.HasPrefix(data, []byte("RaS2")):
+		return "raster", "image/pwg-raster"
+	case bytes.HasPrefix(data, []byte("UNIRAST\x00")):
+		return "raster", "image/urf"
 	}
 	detected := http.DetectContentType(data)
 	switch {

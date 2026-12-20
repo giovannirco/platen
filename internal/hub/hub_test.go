@@ -1160,3 +1160,60 @@ func TestASkippedPageStillCountsForTheBackSides(t *testing.T) {
 		}
 	}
 }
+
+// clientRaster builds what a print dialog sends: a full A4 sheet at 50 dpi
+// with a dark band along the very top edge, as PWG Raster.
+func clientRaster(t *testing.T, pages int) []byte {
+	t.Helper()
+	img := image.NewGray(image.Rect(0, 0, 413, 584))
+	for i := range img.Pix {
+		img.Pix[i] = 0xFF
+	}
+	for i := range img.Pix[:413*4] {
+		img.Pix[i] = 0
+	}
+	var buf bytes.Buffer
+	w := raster.NewWriter(&buf)
+	for range pages {
+		if err := w.WritePage(raster.Page{Image: img, DPI: 50, Gray: true, MediaName: "iso_a4_210x297mm"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestPrintRasterFromAPrintClient(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := context.Background()
+	res, err := f.hub.Print(ctx, hub.PrintRequest{Source: hub.Source{Data: clientRaster(t, 2), Name: "From a phone"}, Via: "ipp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Pages != 2 || res.Format != "image/pwg-raster" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	pages, err := raster.Decode(bytes.NewReader(f.raster.Jobs()[0].Document))
+	if err != nil || len(pages) != 2 {
+		t.Fatalf("printer got %d pages: %v", len(pages), err)
+	}
+	p := pages[0]
+	if y := p.Height / 300; p.Pix[y*p.Width+p.Width/2] > 100 {
+		t.Error("the band at the top edge of the sheet was moved inwards")
+	}
+	rec, err := f.hub.Job(res.ID)
+	if err != nil || rec.Via != "ipp" || rec.Pages != 2 {
+		t.Errorf("job %q: %+v, %v", res.ID, rec, err)
+	}
+	if _, err := f.hub.Job("job-nope"); !errors.Is(err, hub.ErrNotFound) {
+		t.Errorf("unknown job: %v", err)
+	}
+
+	broken := clientRaster(t, 1)
+	_, err = f.hub.Print(ctx, hub.PrintRequest{Source: hub.Source{Data: broken[:len(broken)/2]}})
+	if !errors.Is(err, hub.ErrInvalid) {
+		t.Errorf("a truncated raster: got %v, want ErrInvalid", err)
+	}
+}
