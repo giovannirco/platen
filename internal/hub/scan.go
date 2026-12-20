@@ -266,21 +266,15 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		}
 		back := delivered%2 == 1
 		delivered++
-		if sc.SkipBlank {
-			blank, err := isBlank(data)
-			if err != nil {
+		if sc.SkipBlank && isBlank(data) {
+			skipped++
+			if err := h.countSkipped(sc); err != nil {
 				return err
 			}
-			if blank {
-				skipped++
-				if err := h.countSkipped(sc); err != nil {
-					return err
-				}
-				if settings.Source == "Platen" {
-					break
-				}
-				continue
+			if settings.Source == "Platen" {
+				break
 			}
+			continue
 		}
 		// A scan takes seconds, and the person may rename the document or remove
 		// a page meanwhile. The page is therefore added to the scan as it is on
@@ -319,21 +313,20 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		return errors.New("the scanner delivered no page (is there a document in the feeder?)")
 	}
 	if kept == 0 {
-		return fmt.Errorf("every page the scanner delivered was blank (%d skipped); turn skip_blank off to keep them", skipped)
+		return fmt.Errorf("every page the scanner delivered was blank (%d skipped)", skipped)
 	}
 	return nil
 }
 
-// isBlank decodes a scanned page and tells whether it is nearly empty.
-func isBlank(data []byte) (bool, error) {
+// isBlank decodes a scanned page and tells whether it is nearly empty. A page
+// that does not decode is kept, as it would be without skip_blank.
+func isBlank(data []byte) bool {
 	img, err := jpeg.Decode(bytes.NewReader(data))
-	if err != nil {
-		return false, fmt.Errorf("decode scanned page: %w", err)
-	}
-	return blankpage.Is(img), nil
+	return err == nil && blankpage.Is(img)
 }
 
 // countSkipped records a skipped blank page on the scan as it is on disk now.
+// A scan without pages yet is not announced: it is deleted if no page follows.
 func (h *Hub) countSkipped(sc *store.Scan) error {
 	h.scanMu.Lock()
 	defer h.scanMu.Unlock()
@@ -346,7 +339,9 @@ func (h *Hub) countSkipped(sc *store.Scan) error {
 		return err
 	}
 	*sc = *cur
-	h.events.publish("scan", sc.ID, sc)
+	if len(sc.Pages) > 0 {
+		h.events.publish("scan", sc.ID, sc)
+	}
 	return nil
 }
 
