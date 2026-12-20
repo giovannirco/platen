@@ -30,6 +30,7 @@ func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {
 		return m{"name": name, "in": "path", "required": true, "description": desc, "schema": m{"type": "string"}}
 	}
 	str, integer, boolean := m{"type": "string"}, m{"type": "integer"}, m{"type": "boolean"}
+	fraction := m{"type": "number", "minimum": 0, "maximum": 1}
 	object := func(props m) m { return m{"type": "object", "properties": props} }
 
 	printOptions := m{
@@ -98,10 +99,11 @@ func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {
 			"/api/v1/scans/{id}/pages/{page}": m{"delete": m{"summary": "Remove a page", "parameters": []m{id("id", "Scan id"), id("page", "Page id")}, "responses": with(m{"200": ok("The scan.", ref("Scan"))})}},
 			"/api/v1/scans/{id}/pages/{page}/move": m{"post": m{"summary": "Move a page", "parameters": []m{id("id", "Scan id"), id("page", "Page id")},
 				"requestBody": jsonBody(object(m{"to": m{"type": "integer", "description": "New position, starting at 0."}})), "responses": with(m{"200": ok("The scan.", ref("Scan"))})}},
-			"/api/v1/scans/{id}/pages/{page}/adjust": m{"post": m{"summary": "Rotate or correct a page", "description": "Settings apply to the page as scanned, not to an earlier adjustment; an empty object restores the scan.",
+			"/api/v1/scans/{id}/pages/{page}/adjust": m{"post": m{"summary": "Crop, straighten, rotate or correct a page", "description": "Settings apply to the page as scanned, not to an earlier adjustment, in this order: crop, trim, deskew, rotate, then the tones. An empty object restores the scan.",
 				"parameters": []m{id("id", "Scan id"), id("page", "Page id")}, "requestBody": jsonBody(ref("Adjust")), "responses": with(m{"200": ok("The scan.", ref("Scan"))})}},
 			"/api/v1/scans/{id}/pages/{page}/image": m{"get": m{"summary": "A page as JPEG", "parameters": []m{id("id", "Scan id"), id("page", "Page id"),
-				{"name": "size", "in": "query", "description": "Longest side in pixels; omit for the full scan.", "schema": integer}},
+				{"name": "size", "in": "query", "description": "Longest side in pixels; omit for the full scan.", "schema": integer},
+				{"name": "original", "in": "query", "description": "true for the page as scanned, before its adjustments: the picture a crop is drawn on.", "schema": boolean}},
 				"responses": m{"200": m{"description": "The picture.", "content": m{"image/jpeg": m{}}}}}},
 			"/api/v1/scans/{id}/finish": m{"post": m{"summary": "Build the document of a scan", "parameters": []m{id("id", "Scan id")},
 				"requestBody": jsonBody(object(m{"format": m{"type": "string", "enum": []string{"pdf", "jpeg"}}})), "responses": with(m{"200": ok("The scan.", ref("Scan"))})}},
@@ -143,7 +145,11 @@ func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {
 					"color": m{"type": "string", "enum": []string{"color", "gray"}}, "resolution": m{"type": "integer", "default": 300, "description": "One of the resolutions the scanner reports for the source in sources_detail."},
 					"paper": m{"type": "string", "description": "a4, letter, legal, a5, full or WxH in millimetres.", "default": "a4"}, "title": str,
 					"adjust": ref("Adjust")}),
-				"Adjust": object(m{"rotate": m{"type": "integer", "enum": []int{0, 90, 180, 270}, "description": "Clockwise, in degrees."},
+				"Adjust": object(m{"crop": m{"type": "object", "description": "Keep this part of the scanned page, in fractions of its width and height, before any rotation. w and h are more than 0.02 and the rectangle stays within the page.",
+					"properties": m{"x": fraction, "y": fraction, "w": fraction, "h": fraction}, "required": []string{"x", "y", "w", "h"}},
+					"trim":        m{"type": "boolean", "description": "Find the document on the scanner background and cut the margin around it; a page without a clear border is left as it is."},
+					"deskew":      m{"type": "boolean", "description": "Straighten a page whose text lines are turned by up to 15 degrees."},
+					"rotate":      m{"type": "integer", "enum": []int{0, 90, 180, 270}, "description": "Clockwise, in degrees."},
 					"auto_levels": m{"type": "boolean", "description": "Stretch the tones to black and white; helps faint pages."},
 					"brightness":  m{"type": "integer", "minimum": -100, "maximum": 100}, "contrast": m{"type": "integer", "minimum": -100, "maximum": 100}}),
 				"Scan": object(m{"id": str, "scanner": str, "title": str, "source": str, "duplex": boolean, "color": str, "dpi": integer, "paper": str,
