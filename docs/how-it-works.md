@@ -54,7 +54,28 @@ PWG Raster (PWG 5102.4) is a simple format: the word `RaS2`, then for each page 
 
 For two-sided printing the printer says how it wants the back of each sheet (`pwg-raster-document-sheet-back`: normal, flipped, rotated or manual-tumble). Platen rotates or mirrors back pages accordingly; without that, every second page comes out upside down.
 
-`internal/raster` contains the encoder and a decoder used by the tests. `platen print -dump job.pwg file.pdf` writes the stream to a file.
+`internal/raster` contains the encoder, a decoder used by the tests, and the reader for PWG Raster and Apple Raster documents that print clients send (see below). `platen print -dump job.pwg file.pdf` writes the stream to a file.
+
+## Platen as a printer
+
+With `ipp_server.enabled`, Platen is also an IPP server: each configured printer is offered at `/ipp/print/<printer-id>` on the HTTP port, so `ipp://<host>:<port>/ipp/print/<id>` is a printer address. There is no second listener: IPP is an HTTP POST with `Content-Type: application/ipp`.
+
+- **Operations.** Get-Printer-Attributes, Validate-Job, Print-Job, Create-Job with Send-Document (one document per job), Get-Jobs, Get-Job-Attributes, Cancel-Job and Identify-Printer (which makes the real printer flash).
+- **Attributes.** Platen reads the real printer's capabilities and passes them through: paper sizes (also as `media-col-database`), two-sided printing, colour, print quality and ink levels. It adds what IPP Everywhere and AirPrint clients require, names the printer after its configured `name`, and gives it a `printer-uuid` derived from the printer id, so it stays the same across restarts and does not merge with the real printer in a client's list. `printer-more-info` points at Platen's web interface.
+- **Formats.** `application/pdf`, `image/jpeg`, `image/png`, `image/pwg-raster` and `image/urf` (Apple Raster, which AirPrint clients require). Raster documents are advertised as Platen decodes them, not as the real printer takes them: 8-bit gray and RGB, 300 dpi (and 600 when the printer prints that finely), back sides not turned (`pwg-raster-document-sheet-back: normal`, URF `DM1`). Platen decodes one page at a time and prints it like a picture, without a margin of its own because the client laid out the whole sheet; the hub then sends what the real printer takes and turns the back sides as it asks.
+- **Pipeline.** A document goes through the same code as one sent over the API: rendering for raster-only printers, `max_sheets` and `max_copies`, and the job history with `via: ipp`. A job above `confirm_above_sheets` is refused with a message naming the limit, since a print dialog can't confirm it, unless `ipp_server.confirm_large_jobs` is false.
+- **Jobs.** IPP job numbers are Platen's own. A job's state is the state of its entry in the history; jobs from Create-Job wait five minutes for their document. The job list is kept in memory, the history on disk.
+- **Access.** The same rules as the API: a client in `auth.trusted_networks` needs no credentials; anyone else gets `401` with `WWW-Authenticate: Basic realm="Platen"` and authenticates with any user name and a token as the password. A request body is bounded by `limits.max_upload_mb`.
+
+### mDNS
+
+With `ipp_server.advertise`, `internal/mdns` announces every printer as `_ipp._tcp` with the `_universal` (AirPrint) and `_print` (IPP Everywhere) subtypes. It is a small Multicast DNS responder written with the standard library: a DNS message codec, an IPv4 multicast socket on UDP 5353 and a responder.
+
+- **Records.** PTR for the service type and subtypes, SRV (host and port), TXT, and A (AAAA when Platen listens on IPv6). The TXT record carries the keys AirPrint and Mopria read: `rp`, `ty`, `product`, `pdl`, `URF`, `Color`, `Duplex`, `UUID`, `note`, `adminurl`, `kind`, and `air=username,password` when there is no trusted network.
+- **Host.** An address or `.local` name in `server.base_url` is announced as it is, on the interface that has it; otherwise the machine's host name with the addresses of the interface multicast leaves through. One interface is served.
+- **Behaviour.** The responder probes for each name and renames a printer "Name (2)" when another device uses it, announces twice, answers multicast, unicast-response and plain DNS queries (with known-answer suppression), and withdraws the records (TTL 0) on shutdown. Multicast loopback is on, so print dialogs on the same machine see Platen.
+
+The codec and the socket are not tied to the responder: browsing the network for printers and scanners can be built on them.
 
 ### Raw printers
 
@@ -112,7 +133,7 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | Package | Role |
 |---|---|
 | `internal/ipp` | IPP client: printer attributes, print, jobs |
-| `internal/raster` | PWG Raster writer (and reader, for tests) |
+| `internal/raster` | PWG Raster writer; PWG and Apple Raster reader |
 | `internal/rawprint` | delivery to raw printers: device files, TCP port 9100, USB device ID |
 | `internal/pcl`, `internal/postscript`, `internal/escpos` | page encoders for raw printers |
 | `internal/dither` | Floyd–Steinberg dithering to 1 bit |
@@ -125,8 +146,10 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/store` | scans and print history on disk |
 | `internal/hub` | the logic: plans print jobs, runs scan sessions, files documents |
 | `internal/api` | REST API, events, access control |
+| `internal/ippserver` | Platen as an IPP printer |
+| `internal/mdns` | Multicast DNS codec and responder |
 | `internal/web` | the browser interface (plain HTML, CSS and JavaScript, embedded) |
 | `internal/mcpserver` | the MCP server and its in-chat views |
 | `internal/testutil` | fake IPP and raw printers, scanner and Paperless for tests |
 
-The web interface, the API and the MCP server are thin layers over `internal/hub`, so all three behave the same.
+The web interface, the API, the MCP server and the IPP server are thin layers over `internal/hub`, so all three behave the same.
