@@ -2,8 +2,11 @@ package hub_test
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -803,4 +806,36 @@ func TestATwoSidedFeederScanStaysTwoSidedWhenContinued(t *testing.T) {
 	if len(sc.Pages) != 4 || !strings.Contains(last, "<scan:Duplex>true</scan:Duplex>") {
 		t.Errorf("%d pages, continued with:\n%s", len(sc.Pages), last)
 	}
+}
+
+func TestPrintRefusesAPictureTooLargeToDecode(t *testing.T) {
+	f := newFixture(t, nil)
+	_, err := f.hub.Print(context.Background(), hub.PrintRequest{Source: hub.Source{Data: hugePNG(12500, 12500), Name: "bomb.png"}, DryRun: true})
+	if err == nil || !strings.Contains(err.Error(), "megapixels") {
+		t.Fatalf("err = %v, want a refusal that names the size", err)
+	}
+}
+
+// hugePNG is a small gray PNG that claims the given size.
+func hugePNG(w, h int) []byte {
+	var b bytes.Buffer
+	b.WriteString("\x89PNG\r\n\x1a\n")
+	chunk := func(kind string, data []byte) {
+		_ = binary.Write(&b, binary.BigEndian, uint32(len(data)))
+		b.WriteString(kind)
+		b.Write(data)
+		_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(append([]byte(kind), data...)))
+	}
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:], uint32(w))
+	binary.BigEndian.PutUint32(ihdr[4:], uint32(h))
+	ihdr[8] = 8
+	chunk("IHDR", ihdr)
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	_, _ = zw.Write(make([]byte, 64))
+	zw.Close()
+	chunk("IDAT", z.Bytes())
+	chunk("IEND", nil)
+	return b.Bytes()
 }

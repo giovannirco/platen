@@ -106,6 +106,10 @@ type ConfirmationRequired struct {
 	Fingerprint string `json:"-"`
 }
 
+// maxPicturePixels bounds the pictures Platen decodes to print, so that a small
+// file claiming a huge size can't exhaust memory. A4 at 1200 dpi fits.
+const maxPicturePixels = 150_000_000
+
 func (e *ConfirmationRequired) Error() string {
 	return fmt.Sprintf("printing %q on %s takes %d sheet(s) of paper (%d page(s), %d cop%s); confirm to go ahead",
 		e.Title, e.Printer, e.Sheets, e.Pages, e.Copies, map[bool]string{true: "y", false: "ies"}[e.Copies == 1])
@@ -412,6 +416,13 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		pl.source = pdfSource{pdf}
 	case "jpeg", "image":
 		if pl.strategy != "passthrough" {
+			cfg, _, err := image.DecodeConfig(bytes.NewReader(doc.data))
+			if err != nil {
+				return nil, invalid("the picture can't be read: %v", err)
+			}
+			if px := cfg.Width * cfg.Height; px > maxPicturePixels {
+				return nil, invalid("the picture is %d×%d pixels (%d megapixels); Platen prints pictures up to %d megapixels", cfg.Width, cfg.Height, px/1_000_000, maxPicturePixels/1_000_000)
+			}
 			img, _, err := image.Decode(bytes.NewReader(doc.data))
 			if err != nil {
 				return nil, invalid("the picture can't be read: %v", err)
