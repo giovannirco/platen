@@ -693,7 +693,7 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 		req = hub.PrintRequest{
 			Printer: form("printer"), Title: form("title"), Duplex: form("duplex"), Color: form("color"),
 			Quality: form("quality"), Media: form("media"), Pages: form("pages"),
-			Fill: truthy(form("fill")), Confirm: truthy(form("confirm")), DryRun: truthy(form("dry_run")),
+			Fill: truthy(form("fill")), Layout: form("layout"), Confirm: truthy(form("confirm")), DryRun: truthy(form("dry_run")),
 		}
 		req.Copies, _ = strconv.Atoi(form("copies"))
 		req.Source = hub.Source{URL: form("url"), Text: form("text"), ScanID: form("scan_id")}

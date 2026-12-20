@@ -42,6 +42,8 @@ func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {
 		"media":   m{"type": "string", "description": "Paper size: a4, letter, legal, a5, 4x6, 5x7 or a PWG name such as iso_a4_210x297mm."},
 		"pages":   m{"type": "string", "description": `Pages to print, e.g. "1-3,5". Empty prints everything.`},
 		"fill":    m{"type": "boolean", "description": "Make a picture cover the sheet, cropping what doesn't fit."},
+		"layout": m{"type": "string", "enum": []string{"id-card"},
+			"description": "id-card prints a scan of exactly 2 pages, the front and the back of a card, on one page at actual size. Only for a scan."},
 		"confirm": m{"type": "boolean", "description": "Acknowledge a job above the configured sheet threshold."},
 		"dry_run": m{"type": "boolean", "description": "Report pages and sheets without printing."},
 	}
