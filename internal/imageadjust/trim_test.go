@@ -114,6 +114,31 @@ func TestTrimLeavesAPageWithoutBorderAlone(t *testing.T) {
 	}
 }
 
+func TestTrimNeverCutsTextAwayFromAPhoto(t *testing.T) {
+	full := image.Rect(0, 0, 620, 877)
+	img := pageOnBackground(620, 877, image.Rect(0, 0, 0, 0), 245, 3)
+	line := func(y0, y1, x0, x1 int) {
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				if (x/23)%4 != 3 {
+					img.Pix[y*img.Stride+x] = 30
+				}
+			}
+		}
+	}
+	line(75, 85, 120, 500)
+	for y := 200; y < 650; y++ {
+		for x := 74; x < 546; x++ {
+			img.Pix[y*img.Stride+x] = 60
+		}
+	}
+	line(687, 692, 74, 546)
+	line(702, 707, 74, 400)
+	if got := trimBounds(img); got != full {
+		t.Errorf("trimmed to %v, cutting the text around the photo", got)
+	}
+}
+
 func TestTrimAfterCrop(t *testing.T) {
 	page := image.Rect(100, 100, 500, 700)
 	img := pageOnBackground(600, 800, page, 70, 5)
