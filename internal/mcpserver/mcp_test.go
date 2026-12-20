@@ -520,3 +520,15 @@ func TestScanResolutionsComeFromTheSourcesOfEachScanner(t *testing.T) {
 		}
 	}
 }
+
+func TestScanDocumentSkipsBlankPages(t *testing.T) {
+	f := newFixture(t)
+	f.scanner.Feeder = true
+	f.scanner.FeederPages = 3
+	f.scanner.BlankPages = []int{1, 3}
+	cs := connect(t, f, nil)
+	res, out := call(t, cs, "scan_document", map[string]any{"resolution": 75, "skip_blank": true})
+	if res.IsError || out["page_count"] != float64(1) || out["skipped_blank"] != float64(2) || !strings.Contains(textOf(res), "2 blank page(s) skipped") {
+		t.Errorf("scan: %s / %v", textOf(res), out)
+	}
+}

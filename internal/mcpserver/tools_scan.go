@@ -23,6 +23,7 @@ type scanIn struct {
 	Resolution      int                   `json:"resolution,omitempty" jsonschema:"dots per inch, one of the resolutions list_devices reports for the source in the scanner's sources_detail: 150 for speed, 300 for documents (default), 600 for photos and small print"`
 	Paper           string                `json:"paper,omitempty" jsonschema:"area to scan: a4 (default), letter, legal, a5, 4x6, full, or a size in millimetres such as 100x150"`
 	Title           string                `json:"title,omitempty" jsonschema:"a title for the document, if you already know one"`
+	SkipBlank       bool                  `json:"skip_blank,omitempty" jsonschema:"leave out nearly empty pages, such as the blank backs of one-sided sheets in a two-sided feeder scan; the result says how many were skipped"`
 	AskForMorePages bool                  `json:"ask_for_more_pages,omitempty" jsonschema:"after each flatbed page, ask the person whether to scan another page into the same document"`
 	Adjust          *imageadjust.Settings `json:"adjust,omitempty" jsonschema:"crop, trim, straighten, rotate or correct every page as it is scanned; same fields as adjust_scan_page"`
 }
@@ -53,22 +54,23 @@ type filedOut struct {
 }
 
 type scanOut struct {
-	ScanID      string    `json:"scan_id" jsonschema:"use it to add pages, file, print or delete this scan"`
-	Title       string    `json:"title,omitempty"`
-	Scanner     string    `json:"scanner"`
-	PageCount   int       `json:"page_count"`
-	Pages       []pageOut `json:"pages"`
-	DPI         int       `json:"dpi"`
-	Color       string    `json:"color"`
-	DocumentURL string    `json:"document_url" jsonschema:"address where a person can download the PDF"`
-	Resource    string    `json:"resource" jsonschema:"MCP resource URI of the PDF"`
-	Paperless   *filedOut `json:"paperless,omitempty"`
-	Message     string    `json:"message"`
+	ScanID       string    `json:"scan_id" jsonschema:"use it to add pages, file, print or delete this scan"`
+	Title        string    `json:"title,omitempty"`
+	Scanner      string    `json:"scanner"`
+	PageCount    int       `json:"page_count"`
+	Pages        []pageOut `json:"pages"`
+	DPI          int       `json:"dpi"`
+	Color        string    `json:"color"`
+	SkippedBlank int       `json:"skipped_blank,omitempty" jsonschema:"how many blank pages were left out"`
+	DocumentURL  string    `json:"document_url" jsonschema:"address where a person can download the PDF"`
+	Resource     string    `json:"resource" jsonschema:"MCP resource URI of the PDF"`
+	Paperless    *filedOut `json:"paperless,omitempty"`
+	Message      string    `json:"message"`
 }
 
 func (s *server) scanOutput(sc *store.Scan, message string) *scanOut {
 	out := &scanOut{
-		ScanID: sc.ID, Title: sc.Title, Scanner: sc.Scanner, PageCount: len(sc.Pages), DPI: sc.DPI, Color: sc.Color,
+		ScanID: sc.ID, Title: sc.Title, Scanner: sc.Scanner, PageCount: len(sc.Pages), DPI: sc.DPI, Color: sc.Color, SkippedBlank: sc.SkippedBlank,
 		DocumentURL: s.baseURL + "/api/v1/scans/" + sc.ID + "/document", Resource: "platen://scans/" + sc.ID + "/document",
 		Pages: []pageOut{}, Message: message,
 	}
@@ -86,6 +88,9 @@ func (s *server) scanOutput(sc *store.Scan, message string) *scanOut {
 func (s *server) scanResult(sc *store.Scan, firstNew int) (*mcp.CallToolResult, *scanOut, error) {
 	added := len(sc.Pages) - firstNew
 	msg := fmt.Sprintf("Scanned %d page(s) into scan %s (%s, %d dpi). The document now has %d page(s).", added, sc.ID, sc.Color, sc.DPI, len(sc.Pages))
+	if sc.SkippedBlank > 0 {
+		msg += fmt.Sprintf(" %d blank page(s) skipped in this scan so far.", sc.SkippedBlank)
+	}
 	if sc.Source == "flatbed" {
 		msg += " To add another page, have the next page placed on the glass and call scan_document with this scan_id."
 	}
@@ -143,7 +148,7 @@ func (s *server) scanDocument(ctx context.Context, req *mcp.CallToolRequest, in 
 	} else {
 		sc, err = s.hub.StartScan(ctx, hub.ScanRequest{
 			Scanner: in.Scanner, Source: in.Source, Duplex: in.Duplex, Color: in.Color, Resolution: in.Resolution,
-			Paper: in.Paper, Title: in.Title, Adjust: in.Adjust, Via: "mcp",
+			Paper: in.Paper, Title: in.Title, SkipBlank: in.SkipBlank, Adjust: in.Adjust, Via: "mcp",
 		})
 		if err != nil {
 			return nil, nil, err
