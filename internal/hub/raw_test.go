@@ -277,3 +277,23 @@ func TestResumeJobsOfAPrinterNowRaw(t *testing.T) {
 		t.Errorf("a job left on a printer that is now raw: %+v", job)
 	}
 }
+
+func TestRawJobOutlivesTheRequest(t *testing.T) {
+	f := newRawFixture(t, func(c *config.Config) { c.Limits.ConfirmAboveSheets = -1 })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.hub.Print(ctx, hub.PrintRequest{Printer: "old-laser", Source: hub.Source{Data: testPDF(t, 6), Name: "long.pdf"}})
+		done <- err
+	}()
+	f.laser.WaitConnection(t)
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("the job failed when the caller went away: %v", err)
+	}
+	job := f.laser.WaitJob(t)
+	if n := bytes.Count(job, []byte("\x1b*rB\f")); n != 6 || !bytes.HasSuffix(job, []byte("\x1b*rB\f\x1bE")) {
+		t.Errorf("printer got %d complete pages of 6, ending % x", n, job[max(0, len(job)-8):])
+	}
+}

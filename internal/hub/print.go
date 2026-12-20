@@ -249,6 +249,13 @@ func (h *Hub) Print(ctx context.Context, req PrintRequest) (*PrintResult, error)
 	if err != nil {
 		return nil, err
 	}
+	if dev.cfg.Raw != nil && !req.DryRun && req.Dump == nil {
+		release, err := claimRaw(dev)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	attrs, err := dev.attributes(ctx, 10*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("printer %s is not reachable: %w", dev.cfg.ID, err)

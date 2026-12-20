@@ -100,12 +100,23 @@ func rollMedia(raw *config.RawPrinter) ipp.Media {
 	return ipp.Media{Name: fmt.Sprintf("%gmm roll", raw.WidthMM), Width: int(raw.WidthMM*100 + 0.5)}
 }
 
-// sendRaw writes a job to a raw printer. It is done when the last byte is out.
+// claimRaw reserves a raw printer for one job, or says it is busy. It is
+// taken before the document is opened, so a job queued behind a stuck printer
+// does not hold the PDF renderer or the document's memory while it waits.
+func claimRaw(dev *printerDev) (release func(), err error) {
+	if !dev.jobMu.TryLock() {
+		return nil, fmt.Errorf("%w: %s is still receiving another job; try again when it is done", ErrPrinterBusy, dev.cfg.Name)
+	}
+	return dev.jobMu.Unlock, nil
+}
+
+// sendRaw writes a job to a raw printer claimed with claimRaw. It is done when
+// the last byte is out. A job that has started is finished even if the caller
+// goes away: a stream cut off inside a raster row would garble the printer's
+// next job.
 func (h *Hub) sendRaw(ctx context.Context, pl *plan) (*ipp.Job, error) {
 	dev, raw := pl.dev, pl.dev.cfg.Raw
-	dev.jobMu.Lock()
-	defer dev.jobMu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
 	defer cancel()
 	w, err := rawprint.Printer{Device: raw.Device, Address: raw.Address}.Open(ctx)
 	if err != nil {
