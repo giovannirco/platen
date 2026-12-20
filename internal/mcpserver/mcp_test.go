@@ -162,7 +162,7 @@ func TestToolsAreDescribed(t *testing.T) {
 		tools[tool.Name] = tool
 		order = append(order, tool.Name)
 	}
-	want := []string{"adjust_scan_page", "cancel_print_job", "delete_scan", "file_scan_in_paperless", "list_devices", "list_print_jobs", "list_scans", "print_document", "printer_status", "scan_document", "search_paperless"}
+	want := []string{"adjust_scan_page", "cancel_print_job", "delete_scan", "file_scan_in_paperless", "list_devices", "list_print_jobs", "list_scans", "print_document", "print_test_page", "printer_status", "scan_document", "search_paperless"}
 	if strings.Join(order, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools (in the order sent): %v", order)
 	}
@@ -179,6 +179,9 @@ func TestToolsAreDescribed(t *testing.T) {
 	}
 	if a := tools["print_document"].Annotations; a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint || a.IdempotentHint {
 		t.Errorf("print_document annotations: %+v", a)
+	}
+	if a := tools["print_test_page"].Annotations; a.ReadOnlyHint || *a.DestructiveHint || a.IdempotentHint || *a.OpenWorldHint {
+		t.Errorf("print_test_page annotations: %+v", a)
 	}
 	if a := tools["delete_scan"].Annotations; a.DestructiveHint == nil || !*a.DestructiveHint {
 		t.Error("delete_scan should be marked destructive")
@@ -530,5 +533,26 @@ func TestScanDocumentSkipsBlankPages(t *testing.T) {
 	res, out := call(t, cs, "scan_document", map[string]any{"resolution": 75, "skip_blank": true})
 	if res.IsError || out["page_count"] != float64(1) || out["skipped_blank"] != float64(2) || !strings.Contains(textOf(res), "2 blank page(s) skipped") {
 		t.Errorf("scan: %s / %v", textOf(res), out)
+	}
+}
+
+func TestPrintTestPage(t *testing.T) {
+	f := newFixture(t)
+	f.printer.MoreInfo = "http://printer.local/"
+	cs := connect(t, f, nil)
+	res, out := call(t, cs, "print_test_page", map[string]any{"printer": "inkjet"})
+	if res.IsError || out["sheets"] != float64(1) || !strings.Contains(textOf(res), "Platen test page") {
+		t.Fatalf("print_test_page: %s %v", textOf(res), out)
+	}
+	if jobs := f.printer.Jobs(); len(jobs) != 1 {
+		t.Fatalf("the printer got %d jobs", len(jobs))
+	}
+	res, out = call(t, cs, "printer_status", map[string]any{"printer": "inkjet"})
+	if out["admin_url"] != "http://printer.local/" || !strings.Contains(textOf(res), "http://printer.local/") {
+		t.Errorf("printer_status does not name the maintenance page: %s %v", textOf(res), out["admin_url"])
+	}
+	res, _ = call(t, cs, "print_test_page", map[string]any{"printer": "nope"})
+	if !res.IsError {
+		t.Error("an unknown printer should be a tool error")
 	}
 }

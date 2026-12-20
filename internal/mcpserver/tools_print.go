@@ -33,7 +33,8 @@ type printerOut struct {
 	CanColor     bool     `json:"can_color"`
 	// NativePDF is false for printers that only take raster data; Platen then
 	// renders PDFs itself, which works but takes a little longer.
-	NativePDF bool `json:"native_pdf"`
+	NativePDF bool   `json:"native_pdf"`
+	AdminURL  string `json:"admin_url,omitempty" jsonschema:"the printer's own web page, where head cleaning and alignment are started"`
 }
 
 type inkOut struct {
@@ -44,7 +45,7 @@ type inkOut struct {
 }
 
 func toPrinterOut(p hub.PrinterStatus) printerOut {
-	out := printerOut{ID: p.ID, Name: p.Name, Default: p.Default, Online: p.Online, Error: p.Error, Summary: p.Summary}
+	out := printerOut{ID: p.ID, Name: p.Name, Default: p.Default, Online: p.Online, Error: p.Error, Summary: p.Summary, AdminURL: p.AdminURL}
 	if p.Printer == nil {
 		return out
 	}
@@ -174,7 +175,25 @@ func (s *server) addPrintTools(srv *mcp.Server) {
 		if len(out.PaperLoaded) > 0 {
 			msg += fmt.Sprintf("\nPaper loaded: %s", out.PaperLoaded[0])
 		}
+		if out.AdminURL != "" {
+			msg += fmt.Sprintf("\nMaintenance page (head cleaning, alignment): %s", out.AdminURL)
+		}
 		return &mcp.CallToolResult{Content: text("%s", msg)}, out, nil
+	})
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:  "print_test_page",
+		Title: "Print a test page",
+		Description: "Print one sheet that shows whether the printer prints well: a nozzle pattern for each ink, colour and grey bars, " +
+			"alignment lines, and the printer's model and ink levels. Broken or missing lines in a nozzle pattern mean the print heads need cleaning, " +
+			"which is started from the printer's own web page (admin_url in printer_status). It uses one sheet of paper and never asks for confirmation.",
+		Annotations: additive("Print a test page"),
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in printerIn) (*mcp.CallToolResult, *hub.PrintResult, error) {
+		res, err := s.hub.PrintTestPage(ctx, hub.TestPageRequest{Printer: in.Printer, Version: s.version, Via: "mcp"})
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{Content: text("%s", res.Message)}, res, nil
 	})
 
 	printSchema, err := jsonschema.For[printIn](nil)

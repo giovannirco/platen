@@ -78,12 +78,13 @@ type server struct {
 	secret    []byte
 	stateless bool
 	baseURL   string
+	version   string
 }
 
 // New builds the MCP server on top of the hub.
 func New(h *hub.Hub, opts Options) *mcp.Server {
 	cfg := h.Config()
-	s := &server{hub: h, log: opts.Logger, stateless: opts.Stateless, baseURL: cfg.Server.BaseURL}
+	s := &server{hub: h, log: opts.Logger, stateless: opts.Stateless, baseURL: cfg.Server.BaseURL, version: opts.Version}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
