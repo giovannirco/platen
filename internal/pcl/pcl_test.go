@@ -110,13 +110,25 @@ func rasterRows(t *testing.T, cmds []command, stride int) [][][]byte {
 	return pages
 }
 
+// logicalRow is what of a full-width row lies on the logical page: width bits
+// starting at bit off.
+func logicalRow(row []byte, off, width int) []byte {
+	out := make([]byte, (width+7)/8)
+	for x := range width {
+		if row[(off+x)/8]&(0x80>>((off+x)%8)) != 0 {
+			out[x/8] |= 0x80 >> (x % 8)
+		}
+	}
+	return out
+}
+
 func TestWritesPagesAsCompressedRaster(t *testing.T) {
 	var buf bytes.Buffer
-	w, err := NewWriter(&buf, Options{Paper: "a4", DPI: 300})
+	w, err := NewWriter(&buf, Options{Paper: "a4", DPI: 75})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, b := testBitmap(37, 20), testBitmap(37, 9)
+	a, b := testBitmap(620, 20), testBitmap(620, 9)
 	for _, page := range []*dither.Bitmap{a, b} {
 		if err := w.WritePage(page); err != nil {
 			t.Fatal(err)
@@ -127,21 +139,40 @@ func TestWritesPagesAsCompressedRaster(t *testing.T) {
 	}
 	cmds := parse(t, buf.Bytes())
 	got := strings.Join(names(cmds), " ")
-	want := "E &l26A &l0O &l0S &l0E *t300R " +
-		"*p0X *p0Y *r37S *r0F *r1A *b2M *rB \f " +
-		"*p0X *p0Y *r37S *r0F *r1A *b2M *rB \f E"
+	// A4 at 75 dpi is 620 dots wide; the logical page starts 18 dots in
+	// (71 at 300 dpi) and is 584 wide.
+	want := "E &l26A &l0O &l0S &l0E *t75R " +
+		"*p0X *p0Y *r584S *r0F *r1A *b2M *rB \f " +
+		"*p0X *p0Y *r584S *r0F *r1A *b2M *rB \f E"
 	if got != want {
 		t.Fatalf("commands:\n got %q\nwant %q", got, want)
 	}
-	pages := rasterRows(t, cmds, a.Stride)
+	pages := rasterRows(t, cmds, 73)
 	for i, bm := range []*dither.Bitmap{a, b} {
 		if len(pages[i]) != bm.Height {
 			t.Fatalf("page %d: %d rows, want %d", i+1, len(pages[i]), bm.Height)
 		}
 		for y, row := range pages[i] {
-			if !bytes.Equal(row, bm.Row(y)) {
-				t.Fatalf("page %d row %d: % x, want % x", i+1, y, row, bm.Row(y))
+			if want := logicalRow(bm.Row(y), 18, 584); !bytes.Equal(row, want) {
+				t.Fatalf("page %d row %d: % x, want % x", i+1, y, row, want)
 			}
+		}
+	}
+}
+
+func TestLetterLogicalPage(t *testing.T) {
+	var buf bytes.Buffer
+	w, _ := NewWriter(&buf, Options{Paper: "letter", DPI: 300})
+	page := testBitmap(2550, 4)
+	w.WritePage(page)
+	w.Close()
+	cmds := parse(t, buf.Bytes())
+	if !contains(names(cmds), "*r2400S") {
+		t.Fatalf("letter at 300 dpi is not sent 2400 dots wide: %q", names(cmds))
+	}
+	for y, row := range rasterRows(t, cmds, 300)[0] {
+		if want := logicalRow(page.Row(y), 75, 2400); !bytes.Equal(row, want) {
+			t.Fatalf("row %d does not start 75 dots in", y)
 		}
 	}
 }
