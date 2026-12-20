@@ -1,11 +1,16 @@
 package hub
 
 import (
+	"bytes"
+	"fmt"
 	"image"
 	"image/draw"
+	"image/jpeg"
+	"os"
 
 	"github.com/giovannirco/platen/internal/imageadjust"
 	"github.com/giovannirco/platen/internal/ipp"
+	"github.com/giovannirco/platen/internal/pdfw"
 )
 
 // The ID-1 size of identity, bank and driving licence cards, the gap left
@@ -67,4 +72,48 @@ func cardArea(page image.Image, dpi int) (image.Image, image.Rectangle) {
 	b := page.Bounds()
 	w, h := min(mmToPixels(idCardWidthMM, dpi), b.Dx()), min(mmToPixels(idCardHeightMM, dpi), b.Dy())
 	return page, image.Rect(b.Min.X, b.Min.Y, b.Min.X+w, b.Min.Y+h)
+}
+
+// idCardDocument lays out the front and the back of a card, the two pages of
+// a scan, on one page of the paper the job prints on. The document carries
+// the scan's date, so the same scan always gives the same bytes, as a job
+// waiting for confirmation needs.
+func (h *Hub) idCardDocument(attrs *ipp.Printer, req PrintRequest) (*document, error) {
+	if req.Source.ScanID == "" || sourcesGiven(req.Source) != 1 {
+		return nil, invalid("an ID card copy prints a scan: give only a scan id")
+	}
+	sc, err := h.Scan(req.Source.ScanID)
+	if err != nil {
+		return nil, err
+	}
+	if len(sc.Pages) != 2 {
+		return nil, invalid("an ID card copy needs a scan of exactly 2 pages, the front and the back of the card; this scan has %d", len(sc.Pages))
+	}
+	media, err := printMedia(attrs, req.Media)
+	if err != nil {
+		return nil, err
+	}
+	var sides [2]image.Image
+	for i, p := range sc.Pages {
+		data, err := os.ReadFile(p.File)
+		if err != nil {
+			return nil, err
+		}
+		if sides[i], err = jpeg.Decode(bytes.NewReader(data)); err != nil {
+			return nil, fmt.Errorf("decode page %d of scan %q: %w", i+1, sc.ID, err)
+		}
+	}
+	page, err := idCardPage(sides[0], sides[1], sc.DPI, media)
+	if err != nil {
+		return nil, err
+	}
+	var jpg, pdf bytes.Buffer
+	if err := jpeg.Encode(&jpg, page, &jpeg.Options{Quality: 90}); err != nil {
+		return nil, err
+	}
+	info := pdfw.Info{Title: sc.Title, Creator: "Platen", Created: sc.CreatedAt}
+	if err := pdfw.Write(&pdf, []pdfw.Page{{JPEG: jpg.Bytes(), DPI: sc.DPI}}, info); err != nil {
+		return nil, err
+	}
+	return &document{name: orDefault(sc.Title, sc.ID), kind: "pdf", mime: "application/pdf", data: pdf.Bytes(), from: "scan"}, nil
 }

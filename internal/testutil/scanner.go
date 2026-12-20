@@ -74,6 +74,10 @@ type Scanner struct {
 	// CutPages are the positions in each job of pages whose picture breaks
 	// off halfway: the header reads, the image does not decode.
 	CutPages []int
+	// CardJobs are the scan jobs, counted from 1, whose page is a card lying
+	// on the glass: a dark 85.6 x 54 mm card, 20 mm from the left edge and
+	// 15 mm from the top, on a white lid.
+	CardJobs []int
 }
 
 type fakeJob struct {
@@ -182,6 +186,9 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		gray := bytes.Contains(body, []byte("Grayscale8"))
 		s.jobs[id] = &fakeJob{page: page(width, height, s.next, gray, true), blank: page(width, height, s.next, gray, false), left: left}
+		if slices.Contains(s.CardJobs, s.next) {
+			s.jobs[id].page = card(width, height, dpi, gray)
+		}
 		if s.OnJob != nil {
 			s.mu.Unlock()
 			s.OnJob()
@@ -256,6 +263,34 @@ func page(width, height, n int, gray, marked bool) []byte {
 			c := color.RGBA{250, 248, 240, 255}
 			if marked && y >= band && y < band+height/20 {
 				c = color.RGBA{30, 60, 160, 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80}); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
+}
+
+// card draws a card lying on the glass, as CardJobs describes it.
+func card(width, height, dpi int, gray bool) []byte {
+	mm := func(v float64) int { return int(v * float64(dpi) / 25.4) }
+	var img interface {
+		image.Image
+		Set(x, y int, c color.Color)
+	}
+	if gray {
+		img = image.NewGray(image.Rect(0, 0, width, height))
+	} else {
+		img = image.NewRGBA(image.Rect(0, 0, width, height))
+	}
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			c := color.RGBA{255, 255, 255, 255}
+			if x >= mm(20) && x < mm(20+85.6) && y >= mm(15) && y < mm(15+54) {
+				c = color.RGBA{40, 70, 110, 255}
 			}
 			img.Set(x, y, c)
 		}

@@ -56,13 +56,19 @@ type document struct {
 	testPage render.TestPage
 }
 
-func (h *Hub) load(ctx context.Context, src Source) (*document, error) {
+// sourcesGiven counts the document sources a request names.
+func sourcesGiven(src Source) int {
 	set := 0
 	for _, used := range []bool{len(src.Data) > 0 || src.Base64 != "", src.URL != "", src.Path != "", src.PaperlessID > 0, src.ScanID != "", src.Text != ""} {
 		if used {
 			set++
 		}
 	}
+	return set
+}
+
+func (h *Hub) load(ctx context.Context, src Source) (*document, error) {
+	set := sourcesGiven(src)
 	switch {
 	case set == 0:
 		return nil, invalid("nothing to print: give a file, a URL, a path, a Paperless document id, a scan id or text")
