@@ -27,6 +27,7 @@ type EmailResult struct {
 }
 
 const (
+	maxTo      = 320
 	maxSubject = 200
 	maxMessage = 10000
 )
@@ -41,6 +42,9 @@ func (h *Hub) EmailRecipients() []string { return h.cfg.Email.AllowedRecipients 
 func (h *Hub) EmailScan(ctx context.Context, id string, req EmailRequest) (*EmailResult, error) {
 	if !h.EmailEnabled() {
 		return nil, ErrNoEmail
+	}
+	if len(req.To) > maxTo {
+		return nil, invalid("to is longer than %d bytes", maxTo)
 	}
 	to, err := mailer.Recipient(strings.TrimSpace(req.To), h.cfg.Email.AllowedRecipients)
 	switch {
@@ -82,7 +86,7 @@ func (h *Hub) EmailScan(ctx context.Context, id string, req EmailRequest) (*Emai
 	case errors.Is(err, mailer.ErrTooLarge):
 		return nil, fmt.Errorf("%w: %s", ErrLimitExceeded, strings.TrimPrefix(err.Error(), mailer.ErrTooLarge.Error()+": "))
 	case err != nil:
-		h.log.Warn("email failed", "scan", sc.ID, "domain", domain, "error", err)
+		h.log.Warn("email failed", "scan", sc.ID, "domain", domain)
 		return nil, err
 	}
 	h.log.Info("scan emailed", "scan", sc.ID, "domain", domain, "bytes", len(pdf))

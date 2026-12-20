@@ -52,6 +52,8 @@ func TestRecipientMustBeAllowed(t *testing.T) {
 		"me@example.com\r\nBcc: evil@attacker.net",
 		"me@example.com\nBcc: evil@attacker.net",
 		"me@example.com\r",
+		`"evil@attacker.net>"@family.org`,
+		`"kid family"@family.org`,
 	} {
 		if _, err := mailer.Recipient(raw, allowed); !errors.Is(err, mailer.ErrInvalid) {
 			t.Errorf("%q: %v", raw, err)
@@ -111,7 +113,7 @@ func TestSendOverStartTLS(t *testing.T) {
 	if subject, err := dec.DecodeHeader(parsed.Header.Get("Subject")); err != nil || subject != "Factura de señora" {
 		t.Errorf("subject %q: %v", parsed.Header.Get("Subject"), err)
 	}
-	if parsed.Header.Get("To") != `"Me" <me@example.com>` || parsed.Header.Get("From") != `"Platen" <platen@example.com>` {
+	if parsed.Header.Get("To") != "<me@example.com>" || parsed.Header.Get("From") != `"Platen" <platen@example.com>` {
 		t.Errorf("to %q, from %q", parsed.Header.Get("To"), parsed.Header.Get("From"))
 	}
 	if parsed.Header.Get("Date") == "" || parsed.Header.Get("Message-Id") == "" {
@@ -249,5 +251,40 @@ func TestAServerThatNeverAnswersTimesOut(t *testing.T) {
 	cfg := mailer.Config{Addr: ln.Addr().String(), From: "platen@example.com", Timeout: 200 * time.Millisecond}
 	if err := mailer.Send(context.Background(), cfg, message(t, "Scan", []byte("%PDF-"))); err == nil {
 		t.Error("a silent server did not time out")
+	}
+}
+
+func TestLongHeadersStayWithinTheLineLimit(t *testing.T) {
+	srv := testutil.NewSMTP(t, testutil.SMTPPlain)
+	cfg := mailer.Config{Addr: srv.Addr, From: "platen@example.com"}
+	msg := message(t, strings.Repeat("請求書", 66)+"です", []byte("%PDF-"))
+	msg.To = &mail.Address{Name: strings.Repeat("Señora ", 60), Address: "me@example.com"}
+	msg.Filename = strings.Repeat("ñ", 400) + ".pdf"
+	if err := mailer.Send(context.Background(), cfg, msg); err != nil {
+		t.Fatal(err)
+	}
+	data := srv.Messages()[0].Data
+	for i, line := range strings.Split(string(data), "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("line %d is %d octets long", i+1, len(line))
+		}
+	}
+	parsed, err := mail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dec mime.WordDecoder
+	if subject, err := dec.DecodeHeader(parsed.Header.Get("Subject")); err != nil || subject != msg.Subject {
+		t.Errorf("subject %q: %v", subject, err)
+	}
+	_, params, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	mr := multipart.NewReader(parsed.Body, params["boundary"])
+	_, _ = mr.NextPart()
+	att, err := mr.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, err := dec.DecodeHeader(att.FileName()); err != nil || !strings.HasSuffix(name, "ñ.pdf") || len([]rune(name)) > 104 {
+		t.Errorf("file name %q: %v", name, err)
 	}
 }

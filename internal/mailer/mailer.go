@@ -22,8 +22,11 @@ import (
 	"net/netip"
 	"net/smtp"
 	"net/textproto"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // MaxAttachment is the largest attachment sent. Mail servers commonly refuse
@@ -39,6 +42,11 @@ var (
 	ErrTooLarge = errors.New("too large")
 )
 
+// dotAtom is a local part without quoting (RFC 5322 dot-atom). A quoted local
+// part can hide characters such as '>' that some servers read as the end of
+// the address.
+var dotAtom = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$")
+
 // Recipient parses one address, with or without a display name, and checks it
 // against allowed: exact addresses, or "@domain" for every address of exactly
 // that domain. Both compare without regard to case.
@@ -51,6 +59,9 @@ func Recipient(raw string, allowed []string) (*mail.Address, error) {
 		return nil, fmt.Errorf("%w: %q is not one email address", ErrInvalid, raw)
 	}
 	at := strings.LastIndex(addr.Address, "@")
+	if !dotAtom.MatchString(addr.Address[:at]) {
+		return nil, fmt.Errorf("%w: %q: use a plain address, without quotes or spaces before the @", ErrInvalid, raw)
+	}
 	domain := addr.Address[at+1:]
 	for _, a := range allowed {
 		if strings.HasPrefix(a, "@") && strings.EqualFold(a[1:], domain) || strings.EqualFold(a, addr.Address) {
@@ -164,7 +175,8 @@ func Send(ctx context.Context, cfg Config, msg Message) error {
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("%s: the message was refused: %w", cfg.Addr, err)
 	}
-	return c.Quit()
+	_ = c.Quit()
+	return nil
 }
 
 // write writes the message as MIME: a text part and the attachment in base64.
@@ -177,8 +189,8 @@ func write(w io.Writer, from *mail.Address, msg Message) error {
 	mw := multipart.NewWriter(w)
 	header := []string{
 		"From: " + from.String(),
-		"To: " + msg.To.String(),
-		"Subject: " + mime.QEncoding.Encode("utf-8", msg.Subject),
+		"To: " + (&mail.Address{Address: msg.To.Address}).String(),
+		"Subject: " + foldWords(mime.QEncoding.Encode("utf-8", msg.Subject)),
 		"Date: " + time.Now().Format(time.RFC1123Z),
 		"Message-ID: <" + hex.EncodeToString(id) + "@" + domain + ">",
 		"MIME-Version: 1.0",
@@ -203,7 +215,7 @@ func write(w io.Writer, from *mail.Address, msg Message) error {
 		return err
 	}
 
-	name := mime.QEncoding.Encode("utf-8", msg.Filename)
+	name := mime.QEncoding.Encode("utf-8", shortName(msg.Filename))
 	part, err = mw.CreatePart(textproto.MIMEHeader{
 		"Content-Type":              {mime.FormatMediaType(msg.ContentType, map[string]string{"name": name})},
 		"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": name})},
@@ -223,6 +235,31 @@ func write(w io.Writer, from *mail.Address, msg Message) error {
 		return err
 	}
 	return mw.Close()
+}
+
+// foldWords puts each encoded word of a header on a line of its own, so a
+// long subject stays within the line limit of mail.
+func foldWords(s string) string {
+	if !strings.HasPrefix(s, "=?") {
+		return s
+	}
+	return strings.ReplaceAll(s, " ", "\r\n ")
+}
+
+// maxNameBytes keeps an encoded file name well within a header line.
+const maxNameBytes = 150
+
+// shortName cuts a long file name, keeping its extension.
+func shortName(name string) string {
+	if len(name) <= maxNameBytes {
+		return name
+	}
+	ext := filepath.Ext(name)
+	base := name[:maxNameBytes-len(ext)]
+	for !utf8.ValidString(base) {
+		base = base[:len(base)-1]
+	}
+	return base + ext
 }
 
 // lineWriter breaks base64 into lines of 76 characters, as MIME asks.
