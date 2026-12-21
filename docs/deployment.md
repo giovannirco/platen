@@ -100,7 +100,7 @@ Fields that don't apply are left out: `supply` and `percent` come with ink event
 
 **ntfy.** Platen posts JSON, so tell ntfy which fields to show with its message templating: `tpl=yes` and the `m` (message) and `t` (title) query parameters, as in the example above. Quote the URL in YAML. With a self-hosted ntfy, use its address instead of `ntfy.sh`.
 
-**Home Assistant.** Add an automation with a webhook trigger and point `webhook_url` at `http://homeassistant.lan:8123/api/webhook/<webhook_id>`. Platen sends `Content-Type: application/json`, so the body is in `trigger.json`:
+**Home Assistant.** (Ink sensors and preset buttons are in [home-assistant.md](home-assistant.md).) Add an automation with a webhook trigger and point `webhook_url` at `http://homeassistant.lan:8123/api/webhook/<webhook_id>`. Platen sends `Content-Type: application/json`, so the body is in `trigger.json`:
 
 ```yaml
 triggers:

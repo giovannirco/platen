@@ -131,6 +131,27 @@ fetch:
   # Directories from which callers may print files by path (empty = off).
   allowed_dirs: []
 
+# Optional: scan presets, run with one tap in the web page, from the API
+# (POST /api/v1/presets/<id>/run, for example from Home Assistant) or by an
+# agent. See "Scan presets" in README.md and docs/home-assistant.md.
+# presets:
+#   - id: mail
+#     name: "Mail to Paperless"
+#     scanner: epson          # optional; the default scanner otherwise
+#     source: feeder          # flatbed or feeder
+#     duplex: true            # feeder only
+#     resolution: 300
+#     color: gray             # color or gray
+#     paper: a4
+#     skip_blank: true
+#     adjust: { deskew: true }
+#     destination:
+#       # The correspondent and document type must exist in Paperless;
+#       # missing tags are created.
+#       paperless: { title: "", tags: ["inbox"], correspondent: "", document_type: "Letter" }
+#       # or email: { to: "me@example.com", subject: "" }   # must be in email.allowed_recipients
+#       # or leave destination out: the scan is kept, to file from the web page
+
 # Optional: a JSON POST when ink runs low or a printer reports a problem.
 # See "Alerts" in docs/deployment.md for ntfy and Home Assistant.
 alerts:
