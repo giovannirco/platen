@@ -103,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/scans/{id}/print", s.printScan)
 	api.HandleFunc("GET /api/v1/paperless", s.paperlessMeta)
 	api.HandleFunc("GET /api/v1/paperless/documents", s.paperlessSearch)
+	api.HandleFunc("GET /api/v1/devices/discover", s.discover)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such API endpoint: "+r.Method+" "+r.URL.Path)
@@ -623,6 +624,9 @@ type Info struct {
 	Limits   config.Limits    `json:"limits"`
 	Printers []config.Printer `json:"printers"`
 	Scanners []config.Scanner `json:"scanners"`
+	// IPPURIs are the addresses clients add Platen's printers by, by printer
+	// id, when the IPP server is on.
+	IPPURIs map[string]string `json:"ipp_uris,omitempty"`
 }
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
@@ -650,6 +654,12 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	for i := range info.Scanners {
 		info.Scanners[i].URL = hostOnly(info.Scanners[i].URL)
 	}
+	if s.cfg.IPPServer.Enabled {
+		info.IPPURIs = map[string]string{}
+		for _, p := range s.cfg.Printers {
+			info.IPPURIs[p.ID] = ippserver.URI(s.cfg.Server.BaseURL, p.ID)
+		}
+	}
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -673,6 +683,24 @@ func (s *Server) printer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) discover(w http.ResponseWriter, r *http.Request) {
+	var wait time.Duration
+	if v := r.URL.Query().Get("timeout"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > int(hub.MaxDiscoverWait/time.Second) {
+			writeError(w, http.StatusBadRequest, "invalid", fmt.Sprintf("timeout is a number of seconds from 1 to %d", int(hub.MaxDiscoverWait/time.Second)))
+			return
+		}
+		wait = time.Duration(n) * time.Second
+	}
+	devices, err := s.hub.Discover(r.Context(), wait)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
 }
 
 func (s *Server) identify(w http.ResponseWriter, r *http.Request) {
