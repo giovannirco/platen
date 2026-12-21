@@ -28,6 +28,7 @@ const token = "a-long-enough-test-token"
 type fixture struct {
 	srv       *httptest.Server
 	cfg       *config.Config
+	hub       *hub.Hub
 	printer   *testutil.Printer
 	scanner   *testutil.Scanner
 	paperless *testutil.Paperless
@@ -67,7 +68,7 @@ func newFixtureWith(t *testing.T, tweak func(*config.Config)) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.cfg = cfg
+	f.cfg, f.hub = cfg, h
 	t.Cleanup(func() { h.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	f.srv = httptest.NewServer(api.New(h, log, "test", http.NotFoundHandler()).Handler())
