@@ -72,9 +72,11 @@ func TestReadingPicturesIsBounded(t *testing.T) {
 	cs := connect(t, newFixture(t), nil)
 	_, out := call(t, cs, "scan_document", map[string]any{"resolution": 75})
 	id := out["scan_id"].(string)
-	mcpserver.SetMaxPictureBytes(t, 1000)
-	_, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "platen://scans/" + id + "/document?format=png"})
-	if err == nil || !strings.Contains(err.Error(), "/pages/1") {
-		t.Errorf("got %v", err)
+	mcpserver.SetMaxPictureBytes(t, 100)
+	for _, format := range []string{"png", "jpeg"} {
+		_, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "platen://scans/" + id + "/document?format=" + format})
+		if err == nil || !strings.Contains(err.Error(), "/pages/1") {
+			t.Errorf("%s: got %v", format, err)
+		}
 	}
 }
