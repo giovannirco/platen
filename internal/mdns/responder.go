@@ -146,13 +146,19 @@ func (r *Responder) Run(ctx context.Context) error {
 
 // read hands the packets received to out until the socket is closed or done is.
 func (r *Responder) read(out chan<- received, done <-chan struct{}) {
+	readMessages(r.conn, r.log, out, done)
+}
+
+// readMessages hands the messages conn receives to out until the socket is
+// closed or done is. Packets that are not DNS messages are dropped.
+func readMessages(conn Conn, log *slog.Logger, out chan<- received, done <-chan struct{}) {
 	defer close(out)
-	buf := make([]byte, 9000)
+	buf := make([]byte, maxPacket)
 	for {
-		n, from, err := r.conn.ReadFrom(buf)
+		n, from, err := conn.ReadFrom(buf)
 		if err != nil {
 			if !errors.Is(err, net.ErrClosed) {
-				r.log.Warn("mDNS socket failed", "error", err)
+				log.Warn("mDNS socket failed", "error", err)
 			}
 			return
 		}
@@ -350,8 +356,11 @@ func (r *Responder) answer(p received) {
 }
 
 // onLink reports whether a querier is on the link the services are announced on.
-func (r *Responder) onLink(a netip.Addr) bool {
-	return a.IsLinkLocalUnicast() || slices.ContainsFunc(r.host.Links, func(p netip.Prefix) bool { return p.Contains(a) })
+func (r *Responder) onLink(a netip.Addr) bool { return onLink(r.host.Links, a) }
+
+// onLink reports whether a is a link-local address or on one of links.
+func onLink(links []netip.Prefix, a netip.Addr) bool {
+	return a.IsLinkLocalUnicast() || slices.ContainsFunc(links, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 // known reports whether the querier listed rec among the answers it already
@@ -366,11 +375,13 @@ func (rec Record) same(o Record) bool {
 		slices.Equal(rec.Text, o.Text) && rec.Addr == o.Addr && bytes.Equal(rec.Data, o.Data)
 }
 
-func (r *Responder) send(m *Message, to net.Addr) error {
+func (r *Responder) send(m *Message, to net.Addr) error { return send(r.conn, m, to) }
+
+func send(conn Conn, m *Message, to net.Addr) error {
 	b, err := m.Pack()
 	if err != nil {
 		return err
 	}
-	_, err = r.conn.WriteTo(b, to)
+	_, err = conn.WriteTo(b, to)
 	return err
 }
