@@ -151,17 +151,35 @@ func (s *server) scanPictures(uri, id, format string) (*mcp.ReadResourceResult, 
 	}
 	defer imgs.Close()
 	res := &mcp.ReadResourceResult{}
-	total := 0
+	buf := &cappedBuffer{left: maxPictureBytes}
 	for i := range imgs.Pages {
-		var buf bytes.Buffer
-		if err := imgs.WritePage(&buf, i); err != nil {
-			return nil, err
-		}
-		if total += buf.Len(); total > maxPictureBytes {
+		buf.buf.Reset()
+		err := imgs.WritePage(buf, i)
+		if errors.Is(err, errPicturesTooLarge) {
 			return nil, fmt.Errorf("the pictures of scan %s are larger than %d MB; read one page at a time (platen://scans/%s/pages/1 and on) or download them from %s",
 				id, maxPictureBytes>>20, id, s.baseURL+"/api/v1/scans/"+id+"/document?format="+format)
 		}
-		res.Contents = append(res.Contents, &mcp.ResourceContents{URI: uri, MIMEType: imgs.PageType, Blob: buf.Bytes()})
+		if err != nil {
+			return nil, err
+		}
+		res.Contents = append(res.Contents, &mcp.ResourceContents{URI: uri, MIMEType: imgs.PageType, Blob: bytes.Clone(buf.buf.Bytes())})
 	}
 	return res, nil
+}
+
+var errPicturesTooLarge = errors.New("the pictures are too large")
+
+// cappedBuffer refuses to grow past the bytes left for one read, so the
+// limit holds while a page is written, not only after.
+type cappedBuffer struct {
+	buf  bytes.Buffer
+	left int
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if len(p) > b.left {
+		return 0, errPicturesTooLarge
+	}
+	b.left -= len(p)
+	return b.buf.Write(p)
 }
