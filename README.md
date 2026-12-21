@@ -26,6 +26,16 @@ Three things were missing at my house:
 2. **Scanning needed an app on one particular computer.** Platen scans from any browser, builds a multi-page PDF from a flatbed, and sends it to Paperless.
 3. **Agents have no hands.** With Platen's MCP server an agent can print a document, scan the page you put on the glass, read it, and file it under a sensible title.
 
+### Doesn't my printer already do this?
+
+Most network printers speak IPP Everywhere, and for printing a page from a laptop that is often enough. Platen is for everything around it:
+
+- **Phones and guests.** Printing from a phone often fails, or wants the vendor's app; a web page works from any browser, without installing anything or joining a printer to each device.
+- **PDFs on printers that refuse them.** Many inkjets take only pictures and raster. Computers hide this by converting on the computer; scripts, home automation and agents can't. Platen converts.
+- **Scanning anywhere.** eSCL scanners need a client on each device. Platen scans from the browser, builds multi-page documents, straightens and crops pages, and files them in Paperless.
+- **Programs and agents.** A REST API and an MCP server, with sheet limits, confirmations and a job history, so automation can print without wasting paper.
+- **One place for status.** Ink and paper levels, queues, alerts when ink runs low or paper jams.
+
 ## What it does
 
 **Print**
@@ -303,6 +313,16 @@ Known limits:
 - Scanned pages can be rotated and corrected, but not yet cropped or deskewed.
 - URF (Apple Raster) is not implemented. The tested printer also accepts PWG Raster.
 - There is no per-tool permission model. See [SECURITY.md](SECURITY.md).
+
+## How Platen is built
+
+Platen is written with AI assistance (Claude), and reviewed and directed by its maintainer. The rules it is held to:
+
+- **Tests first.** Every change starts with a test that fails, against fake printers, scanners, Paperless and mail servers that speak the real protocols; CI runs the full suite with the race detector.
+- **Reviews.** Every pull request gets a review focused on correctness and security before it is merged, and the findings are fixed with their own tests.
+- **Audits.** The code is audited for security (see [SECURITY.md](SECURITY.md)); the fixes ship with tests.
+- **Signed releases.** Binaries come with checksums, an SBOM and build-provenance attestations; container images are signed with cosign.
+- **Real devices.** What has been checked on real hardware is listed in [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md), and nothing else is claimed.
 
 ## Development
 
