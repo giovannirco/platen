@@ -161,7 +161,7 @@ const state = {
   page: null,            // id of the page shown on the stage
   crop: null,            // the crop being drawn: page, rotate and rect in the view
   presets: [],           // scan presets, shown as buttons above the scan settings
-  presetRun: false,      // true while a preset runs, so its scan is shown as it arrives
+  presetRun: null,       // while a preset runs, the ids of the scans that existed before it, so only its new scan is shown as it arrives
 };
 
 const stateClass = { idle: 'ok', processing: 'busy', stopped: 'bad', completed: 'ok', pending: 'busy', held: 'warn', canceled: 'warn', aborted: 'bad', unknown: '' };
@@ -891,7 +891,7 @@ function presetSummary(p) {
 function renderPresets() {
   const list = state.presets || [];
   $('#scan-presets').hidden = list.length === 0;
-  $('#preset-list').replaceChildren(...list.map((p) => h('button', { type: 'button', class: 'btn', 'data-preset': p.id, onclick: (ev) => runPreset(ev.currentTarget, p) },
+  $('#preset-list').replaceChildren(...list.map((p) => h('button', { type: 'button', class: 'btn', 'data-preset': p.id, disabled: !!state.presetRun, onclick: (ev) => runPreset(ev.currentTarget, p) },
     p.name, h('small', {}, presetSummary(p)))));
 }
 
@@ -901,12 +901,14 @@ async function runPreset(button, preset) {
   if (state.scan) resetScan();
   await busy(button, async () => {
     $('#beam').hidden = false;
-    state.presetRun = true;
+    state.presetRun = new Set(state.scans.map((s) => s.id));
+    for (const b of $$('#preset-list button')) b.disabled = b !== button;
     let run;
     try {
       run = await api('POST', `/presets/${encodeURIComponent(preset.id)}/run`);
     } finally {
-      state.presetRun = false;
+      state.presetRun = null;
+      for (const b of $$('#preset-list button')) b.disabled = false;
       $('#beam').hidden = true;
       refreshScans().catch(() => {});
     }
@@ -1092,7 +1094,7 @@ function listen() {
   es.addEventListener('job', () => { clearTimeout(jobTimer); jobTimer = setTimeout(() => { Promise.all([refreshJobs(), refreshDevices()]).catch(() => {}); }, 200); });
   const onScan = (ev) => {
     const e = JSON.parse(ev.data);
-    if (state.presetRun && !state.scan && e.data?.via === 'web') {
+    if (state.presetRun && !state.scan && e.data?.via === 'web' && !state.presetRun.has(e.id)) {
       state.scan = e.data;
       history.replaceState(null, '', `#/scan/${e.id}`);
     }
