@@ -91,6 +91,14 @@ func (p *Paperless) Names(kind string) []string {
 	return out
 }
 
+// AddName adds a tag, correspondent or document type, as if someone had made it in Paperless.
+func (p *Paperless) AddName(kind, name string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.nextID++
+	p.names[kind] = append(p.names[kind], named{ID: p.nextID, Name: name})
+}
+
 func (p *Paperless) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "Token "+PaperlessToken {
 		http.Error(w, `{"detail":"Invalid token."}`, http.StatusUnauthorized)
