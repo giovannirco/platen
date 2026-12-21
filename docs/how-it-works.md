@@ -75,7 +75,12 @@ With `ipp_server.advertise`, `internal/mdns` announces every printer as `_ipp._t
 - **Host.** An address or `.local` name in `server.base_url` is announced as it is, on the interface that has it; otherwise the machine's host name with the addresses of the interface multicast leaves through. One interface is served.
 - **Behaviour.** The responder probes for each name and renames a printer "Name (2)" when another device uses it, announces twice, answers multicast, unicast-response and plain DNS queries (with known-answer suppression), and withdraws the records (TTL 0) on shutdown. Multicast loopback is on, so print dialogs on the same machine see Platen.
 
-The codec and the socket are not tied to the responder: browsing the network for printers and scanners can be built on them.
+**Discovery.** The Devices view, `GET /api/v1/devices/discover` and `list_devices` with `discover: true` browse the network with the same codec, from a socket of their own on the responder's interface (both bind UDP 5353 for sharing):
+
+- **Query.** One multicast query asks for PTR records of `_ipp._tcp`, `_ipps._tcp`, `_uscan._tcp`, `_uscans._tcp` and `_pdl-datastream._tcp`. Halfway through the wait (3 seconds by default, at most 10) one more asks for the SRV, TXT and A records still missing. Answers from outside the interface's networks (other than link-local addresses) and goodbyes are ignored. At most 64 services and 4 addresses per host are kept.
+- **Suggestions.** One printer and one scanner per machine: IPP before IPPS before port 9100, eSCL before eSCL over TLS. The printer's address is `ipp(s)://<address>:<port>/<rp>`, the scanner's `http(s)://<address>:<port>/<rs>` (`rs` defaults to `eSCL`), a raw printer's `<address>:<port>` with the language guessed from the `pdl` key (PostScript, then PCL) or left as a comment. The IPv4 address is used rather than the `.local` name, which Platen does not resolve itself. TLS services get `insecure_tls: true`, since printers have self-signed certificates. Names are quoted and paths checked before they go into the YAML; a device with an unusable path is left out.
+- **Hidden.** A device whose host name or address matches a configured printer (for printer services) or scanner (for scanner services), and Platen's own printers (their `adminurl` is `server.base_url`).
+- **Limits.** One search runs at a time; requests during it wait for its result, which is reused for 10 seconds.
 
 ### Raw printers
 
@@ -147,7 +152,7 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/hub` | the logic: plans print jobs, runs scan sessions, files documents |
 | `internal/api` | REST API, events, access control |
 | `internal/ippserver` | Platen as an IPP printer |
-| `internal/mdns` | Multicast DNS codec and responder |
+| `internal/mdns` | Multicast DNS codec, responder and browser |
 | `internal/web` | the browser interface (plain HTML, CSS and JavaScript, embedded) |
 | `internal/mcpserver` | the MCP server and its in-chat views |
 | `internal/testutil` | fake IPP and raw printers, scanner and Paperless for tests |
