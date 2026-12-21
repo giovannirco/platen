@@ -45,7 +45,9 @@ func TestListDevicesDiscovers(t *testing.T) {
 
 func TestListDevicesReportsDiscoveryFailure(t *testing.T) {
 	f := newFixture(t)
-	f.hub.SetBrowser(func(context.Context, time.Duration) ([]mdns.Found, error) { return nil, errors.New("no multicast route") })
+	f.hub.SetBrowser(func(context.Context, time.Duration) ([]mdns.Found, error) {
+		return nil, errors.New("no multicast route")
+	})
 	res, _ := call(t, connect(t, f, nil), "list_devices", map[string]any{"discover": true})
 	if !res.IsError || !strings.Contains(textOf(res), "no multicast route") {
 		t.Fatalf("a failed discovery: %s", textOf(res))
