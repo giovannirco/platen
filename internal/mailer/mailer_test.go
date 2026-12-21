@@ -317,3 +317,18 @@ func TestUnicodeLookalikesDoNotMatchTheAllowList(t *testing.T) {
 		t.Errorf("plain case difference: %v", err)
 	}
 }
+
+func TestFileNameRefusesLineBreaks(t *testing.T) {
+	srv := testutil.NewSMTP(t, testutil.SMTPPlain)
+	cfg := mailer.Config{Addr: srv.Addr, From: "platen@example.com"}
+	for _, name := range []string{"Bill\r\nBcc: evil@attacker.net.pdf", "Bill\n.pdf", "Bill\r.pdf"} {
+		msg := message(t, "Scan", []byte("%PDF-"))
+		msg.Filename = name
+		if err := mailer.Send(context.Background(), cfg, msg); !errors.Is(err, mailer.ErrInvalid) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if len(srv.Messages()) != 0 {
+		t.Error("a message was sent")
+	}
+}

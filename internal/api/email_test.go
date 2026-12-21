@@ -39,6 +39,12 @@ func TestEmailScan(t *testing.T) {
 			t.Errorf("%v: %d %v", tc.body, status, out)
 		}
 	}
+	if status, _ := f.do(t, "PATCH", "/api/v1/scans/"+id, map[string]any{"title": "Bill\r\nBcc: evil@attacker.net"}); status != 200 {
+		t.Fatalf("rename: %d", status)
+	}
+	if status, out := f.do(t, "POST", "/api/v1/scans/"+id+"/email", map[string]any{"to": "me@example.com"}); status != 400 || errorCode(out) != "invalid" {
+		t.Errorf("title with a line break as the subject: %d %v", status, out)
+	}
 	f.token = ""
 	if status, _ := f.do(t, "POST", "/api/v1/scans/"+id+"/email", map[string]any{"to": "me@example.com"}); status != 401 {
 		t.Errorf("without a token: %d", status)

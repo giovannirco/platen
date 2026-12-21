@@ -83,6 +83,8 @@ func (h *Hub) EmailScan(ctx context.Context, id string, req EmailRequest) (*Emai
 	})
 	domain := strings.ToLower(to.Address[strings.LastIndex(to.Address, "@")+1:])
 	switch {
+	case errors.Is(err, mailer.ErrInvalid):
+		return nil, invalid("%s", strings.TrimPrefix(err.Error(), mailer.ErrInvalid.Error()+": "))
 	case errors.Is(err, mailer.ErrTooLarge):
 		return nil, fmt.Errorf("%w: %s", ErrLimitExceeded, strings.TrimPrefix(err.Error(), mailer.ErrTooLarge.Error()+": "))
 	case err != nil:
