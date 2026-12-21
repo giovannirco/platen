@@ -330,3 +330,20 @@ func TestTestPageOnRawPrinter(t *testing.T) {
 		t.Errorf("test page: %+v, %d bytes", res, len(job))
 	}
 }
+
+func TestIDCardCopyOnRawPrinters(t *testing.T) {
+	f := newRawFixture(t, nil)
+	f.scanner.CardJobs = []int{1, 2}
+	id := scanCard(t, f.fixture, 2)
+	res, err := f.hub.Print(context.Background(), hub.PrintRequest{Printer: "old-laser", Source: hub.Source{ScanID: id}, Layout: "id-card"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := f.laser.WaitJob(t)
+	if res.Pages != 1 || res.Media != "iso_a4_210x297mm" || bytes.Count(job, []byte("\x1b*r1A")) != 1 {
+		t.Errorf("ID card copy on a PCL printer: %+v", res)
+	}
+	if _, err := f.hub.Print(context.Background(), hub.PrintRequest{Printer: "receipt", Source: hub.Source{ScanID: id}, Layout: "id-card"}); !errors.Is(err, hub.ErrInvalid) || !strings.Contains(err.Error(), "roll") {
+		t.Errorf("ID card copy on a receipt roll: got %v", err)
+	}
+}
