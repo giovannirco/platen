@@ -916,6 +916,7 @@ func (s *Server) scanDocument(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := imgs.Write(w); err != nil {
 			s.log.Warn("scan download failed", "scan", r.PathValue("id"), "format", format, "error", err)
+			panic(http.ErrAbortHandler)
 		}
 	}
 }
