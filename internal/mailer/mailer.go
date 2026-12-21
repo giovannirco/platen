@@ -112,8 +112,11 @@ func Send(ctx context.Context, cfg Config, msg Message) error {
 	if len(msg.Attachment) > MaxAttachment {
 		return fmt.Errorf("%w: the attachment is %.1f MB; email takes at most %d MB", ErrTooLarge, float64(len(msg.Attachment))/(1<<20), MaxAttachment>>20)
 	}
-	if strings.ContainsAny(msg.Subject, "\r\n") || strings.ContainsAny(msg.Filename, "\r\n") {
+	if strings.ContainsAny(msg.Subject, "\r\n") {
 		return fmt.Errorf("%w: the subject contains a line break", ErrInvalid)
+	}
+	if strings.ContainsAny(msg.Filename, "\r\n") {
+		return fmt.Errorf("%w: the file name contains a line break", ErrInvalid)
 	}
 	from, err := mail.ParseAddress(cfg.From)
 	if err != nil {

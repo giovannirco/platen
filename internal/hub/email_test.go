@@ -138,3 +138,22 @@ func TestEmailScanRefusals(t *testing.T) {
 		t.Errorf("not configured: %v", err)
 	}
 }
+
+func TestEmailScanRefusesATitleWithALineBreakAsTheSubject(t *testing.T) {
+	srv := testutil.NewSMTP(t, testutil.SMTPPlain)
+	f := newFixture(t, withEmail(srv))
+	ctx := context.Background()
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.hub.RenameScan(sc.ID, "Bill\r\nBcc: evil@attacker.net"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.hub.EmailScan(ctx, sc.ID, hub.EmailRequest{To: "me@example.com"}); !errors.Is(err, hub.ErrInvalid) {
+		t.Errorf("got %v", err)
+	}
+	if n := len(srv.Messages()); n != 0 {
+		t.Errorf("%d message(s) sent", n)
+	}
+}
