@@ -300,3 +300,20 @@ func TestScansAreNeverSentUnencryptedToAnotherMachine(t *testing.T) {
 		t.Error("the scan was sent in clear")
 	}
 }
+
+func TestUnicodeLookalikesDoNotMatchTheAllowList(t *testing.T) {
+	allowed := []string{"@kiosk.com", "boss@kiosk.com"}
+	for _, raw := range []string{
+		"a@Kiosk.com",
+		"a@kioſk.com",
+		"boss@Kioſk.com",
+		"Kid@kiosk.com",
+	} {
+		if _, err := mailer.Recipient(raw, allowed); err == nil {
+			t.Errorf("%q was accepted", raw)
+		}
+	}
+	if _, err := mailer.Recipient("a@Kiosk.COM", allowed); err != nil {
+		t.Errorf("plain case difference: %v", err)
+	}
+}
