@@ -122,7 +122,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v platen-data:/data \
 
 To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v0.2.2](https://github.com/giovannirco/platen/releases/tag/v0.2.2); verify the release checksums before installing a binary.
 
-The supported production install is a binary and systemd. Compose and Kubernetes examples are in [`deploy/`](deploy/) and are not that path. See [docs/deployment.md](docs/deployment.md).
+The supported production install is a binary and systemd. Compose and Kubernetes examples are in [`deploy/`](deploy/) and are not that path. See [docs/deployment.md](docs/deployment.md), and the guides for a [Raspberry Pi](docs/raspberry-pi.md) and for [USB printers, scanners and print bridges](docs/usb.md).
 
 `platen check` is the first thing to run. It prints what Platen sees:
 
