@@ -62,6 +62,8 @@ type Hub struct {
 
 	alertMu sync.Mutex
 	alerts  *alertState
+
+	discovery discovery
 }
 
 // retryAfter is how long a device that did not answer is left alone. A printer
