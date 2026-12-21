@@ -124,7 +124,7 @@ The example upgrades a Linux amd64 install that uses `platen.service`, `/usr/loc
 Download and verify in a new directory:
 
 ```sh
-VERSION=0.2.2
+VERSION=0.3.0
 mkdir "platen-$VERSION" && cd "platen-$VERSION"
 curl --fail --location --remote-name "https://github.com/giovannirco/platen/releases/download/v$VERSION/platen_${VERSION}_linux_amd64.tar.gz"
 curl --fail --location --remote-name "https://github.com/giovannirco/platen/releases/download/v$VERSION/checksums.txt"
@@ -235,6 +235,6 @@ Clients outside `auth.trusted_networks` are asked for a user name and password w
 
 | Tag | Meaning |
 |---|---|
-| `0.2.2` | An immutable release. Pin it, or better its digest. |
-| `0.2` | Moves to the newest 0.2.x release. |
+| `0.3.0` | An immutable release. Pin it, or better its digest. |
+| `0.3` | Moves to the newest 0.3.x release. |
 | `latest` | The newest stable release. Not moved by prerelease tags. |

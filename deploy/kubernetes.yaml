@@ -66,7 +66,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: platen
-          image: ghcr.io/giovannirco/platen:0.2.2
+          image: ghcr.io/giovannirco/platen:0.3.0
           args: ["serve", "-config", "/etc/platen/platen.yaml"]
           ports:
             - {name: http, containerPort: 8080}

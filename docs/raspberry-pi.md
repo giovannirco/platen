@@ -17,7 +17,7 @@ Platen renders PDFs with PDFium compiled to WebAssembly. On 64-bit ARM the WebAs
 Pick the build from the table, then download and check it (replace the version with the [latest release](https://github.com/giovannirco/platen/releases/latest)):
 
 ```sh
-VERSION=0.2.2
+VERSION=0.3.0
 ARCH=arm64            # or armv7, armv6
 curl -fLO "https://github.com/giovannirco/platen/releases/download/v$VERSION/platen_${VERSION}_linux_${ARCH}.tar.gz"
 curl -fLO "https://github.com/giovannirco/platen/releases/download/v$VERSION/checksums.txt"
