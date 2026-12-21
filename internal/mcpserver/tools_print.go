@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -73,11 +74,17 @@ func toPrinterOut(p hub.PrinterStatus) printerOut {
 	return out
 }
 
+type devicesIn struct {
+	Discover bool `json:"discover,omitempty" jsonschema:"also search the local network over mDNS for printers and scanners that are not configured yet; takes a few seconds"`
+	Timeout  int  `json:"timeout,omitempty" jsonschema:"seconds to listen when discover is set, 1 to 10 (default 3)"`
+}
+
 type devicesOut struct {
-	Printers  []printerOut        `json:"printers" jsonschema:"the configured printers with their current state"`
-	Scanners  []hub.ScannerStatus `json:"scanners" jsonschema:"the configured scanners with their current state"`
-	Paperless paperlessInfo       `json:"paperless" jsonschema:"whether documents can be filed in Paperless-ngx"`
-	WebURL    string              `json:"web_url" jsonschema:"address of the Platen web interface for people"`
+	Printers   []printerOut           `json:"printers" jsonschema:"the configured printers with their current state"`
+	Scanners   []hub.ScannerStatus    `json:"scanners" jsonschema:"the configured scanners with their current state"`
+	Paperless  paperlessInfo          `json:"paperless" jsonschema:"whether documents can be filed in Paperless-ngx"`
+	WebURL     string                 `json:"web_url" jsonschema:"address of the Platen web interface for people"`
+	Discovered []hub.DiscoveredDevice `json:"discovered,omitempty" jsonschema:"with discover: printers and scanners on the network that are not configured, each with the YAML (config) a person adds to the printers or scanners of Platen's configuration file"`
 }
 
 type paperlessInfo struct {
@@ -135,10 +142,18 @@ func (s *server) addPrintTools(srv *mcp.Server) {
 		Name:  "list_devices",
 		Title: "List printers and scanners",
 		Description: "List the printers and scanners Platen knows, with their state, and say whether Paperless-ngx is connected. " +
-			"Start here when you don't know what is available.",
+			"Start here when you don't know what is available. With discover, also list the printers and scanners on the network that are not configured yet, " +
+			"with the configuration that adds them; Platen's configuration is a file a person edits, so show it to them.",
 		Annotations: readOnly("List printers and scanners"),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, devicesOut, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in devicesIn) (*mcp.CallToolResult, devicesOut, error) {
 		out := devicesOut{Printers: []printerOut{}, Scanners: s.hub.Scanners(ctx), WebURL: s.baseURL}
+		if in.Discover {
+			found, err := s.hub.Discover(ctx, time.Duration(in.Timeout)*time.Second)
+			if err != nil {
+				return nil, devicesOut{}, err
+			}
+			out.Discovered = found
+		}
 		for _, p := range s.hub.Printers(ctx) {
 			out.Printers = append(out.Printers, toPrinterOut(p))
 		}
@@ -159,6 +174,12 @@ func (s *server) addPrintTools(srv *mcp.Server) {
 			msg += "Paperless-ngx is connected."
 		} else {
 			msg += "Paperless-ngx is not connected."
+		}
+		for _, d := range out.Discovered {
+			msg += fmt.Sprintf("\nFound on the network: %s %q at %s.", d.Kind, d.Name, d.Host)
+		}
+		if in.Discover && len(out.Discovered) == 0 {
+			msg += "\nNo other printer or scanner was found on the network."
 		}
 		return &mcp.CallToolResult{Content: text("%s", msg)}, out, nil
 	})
