@@ -16,21 +16,21 @@ import (
 type Settings struct {
 	// Crop keeps a part of the page, given in fractions of the scanned page
 	// before any rotation. The zero value keeps the whole page.
-	Crop Rect `json:"crop,omitzero"`
+	Crop Rect `json:"crop,omitzero" yaml:"crop"`
 	// Trim finds the document on the scanner background and cuts the margin
 	// around it. A page without a clear border is left as it is.
-	Trim bool `json:"trim,omitempty"`
+	Trim bool `json:"trim,omitempty" yaml:"trim"`
 	// Deskew measures how far the text lines are turned, up to 15 degrees,
 	// and straightens the page.
-	Deskew bool `json:"deskew,omitempty"`
+	Deskew bool `json:"deskew,omitempty" yaml:"deskew"`
 	// Rotate turns the page clockwise by 0, 90, 180 or 270 degrees.
-	Rotate int `json:"rotate,omitempty"`
+	Rotate int `json:"rotate,omitempty" yaml:"rotate"`
 	// AutoLevels stretches the darkest and lightest tones to black and white,
 	// which makes a faint or washed-out page readable.
-	AutoLevels bool `json:"auto_levels,omitempty"`
+	AutoLevels bool `json:"auto_levels,omitempty" yaml:"auto_levels"`
 	// Brightness and Contrast go from -100 to 100; 0 changes nothing.
-	Brightness int `json:"brightness,omitempty"`
-	Contrast   int `json:"contrast,omitempty"`
+	Brightness int `json:"brightness,omitempty" yaml:"brightness"`
+	Contrast   int `json:"contrast,omitempty" yaml:"contrast"`
 }
 
 // IsZero reports whether the settings leave a page unchanged.
