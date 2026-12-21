@@ -265,6 +265,9 @@ func (h *Hub) Print(ctx context.Context, req PrintRequest) (*PrintResult, error)
 	case "":
 		doc, err = h.load(ctx, req.Source)
 	case "id-card":
+		if isRoll(dev.cfg) {
+			return nil, invalid("%s prints on a roll; an ID card copy needs a sheet of paper", dev.cfg.Name)
+		}
 		doc, err = h.idCardDocument(attrs, req)
 	default:
 		err = invalid("layout %q: use id-card, or leave it out", req.Layout)
