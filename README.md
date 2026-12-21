@@ -48,6 +48,7 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 - **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.
 - **Alerts**: a webhook (ntfy, Home Assistant, ...) when ink runs low or is refilled, when a printer jams, runs out of paper or opens a cover, and when it goes offline. See [Alerts](docs/deployment.md#alerts).
+- **Devices view and discovery**: one page lists every configured printer and scanner with its state, ink, paper, queue, test page and maintenance link, and the IPP address clients add it by. Below it, the printers and scanners found on the network over mDNS that are not configured yet, each with the YAML that adds it, ready to copy into `platen.yaml`. Also `GET /api/v1/devices/discover` and `list_devices` with `discover: true`.
 - **Platen as a printer** (`ipp_server`): every configured printer is also offered as an IPP Everywhere / AirPrint / Mopria printer, announced over mDNS (Bonjour). Jobs from print dialogs go through the same pipeline, limits and history. See [Use it as a printer](#use-it-as-a-printer).
 
 **Scan**
@@ -221,7 +222,7 @@ Then just ask: *"Scan the page on the printer and tell me what it is"*, *"File i
 
 | Tool | What it does |
 |---|---|
-| `list_devices` | Printers, scanners and whether Paperless is connected |
+| `list_devices` | Printers, scanners and whether Paperless is connected; `discover: true` also lists the devices on the network that are not configured |
 | `printer_status` | State, ink levels, paper, queue (with an interactive view) |
 | `print_document` | Print from a URL, Paperless, a scan, text, a file or inline content; `dry_run` reports pages and sheets |
 | `print_test_page` | Print one sheet with nozzle patterns, colour and grey bars and alignment lines |
