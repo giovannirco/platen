@@ -135,7 +135,7 @@ func TestDiscoverSuggestsConfiguration(t *testing.T) {
 		t.Fatalf("raw PCL snippet: %+v\n%s", p, oldPCL.Config)
 	}
 	label := discovered(devices, "printer", "Label")
-	if label == nil || !strings.Contains(label.Config, "address: 192.168.1.34:9100") || !strings.Contains(label.Config, "# language:") {
+	if label == nil || !strings.Contains(label.Config, `address: "192.168.1.34:9100"`) || !strings.Contains(label.Config, "# language:") {
 		t.Fatalf("a raw printer of unknown language should leave the language to choose: %+v", label)
 	}
 
@@ -231,5 +231,35 @@ func TestDiscoverRefusesBadWaitsAndMissingNetwork(t *testing.T) {
 	}
 	if _, err := discoverHub(t, nil).Discover(context.Background(), time.Second); !errors.Is(err, hub.ErrUnsupported) {
 		t.Fatalf("discovery with no network: %v; want ErrUnsupported", err)
+	}
+}
+
+func TestDiscoverOffersEveryQueueOfAPrintServer(t *testing.T) {
+	h := discoverHub(t, func(context.Context, time.Duration) ([]mdns.Found, error) {
+		return []mdns.Found{
+			found("Canon @ printhub", "_ipp._tcp", "printhub.local", "192.168.1.46", 631, map[string]string{"rp": "printers/canon"}),
+			found("Canon @ printhub", "_ipps._tcp", "printhub.local", "192.168.1.46", 631, map[string]string{"rp": "printers/canon"}),
+			found("Brother @ printhub", "_ipp._tcp", "printhub.local", "192.168.1.46", 631, map[string]string{"rp": "printers/brother"}),
+		}, nil
+	})
+	devices, err := h.Discover(context.Background(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 2 || discovered(devices, "printer", "Canon @ printhub") == nil || discovered(devices, "printer", "Brother @ printhub") == nil {
+		t.Fatalf("want both queues of the print server, once each: %+v", devices)
+	}
+}
+
+func TestDiscoverWritesIPv6RawAddressesThatLoad(t *testing.T) {
+	h := discoverHub(t, func(context.Context, time.Duration) ([]mdns.Found, error) {
+		return []mdns.Found{found("Six", "_pdl-datastream._tcp", "six.local", "fd00::9", 9100, map[string]string{"pdl": "application/postscript"})}, nil
+	})
+	devices, err := h.Discover(context.Background(), time.Second)
+	if err != nil || len(devices) != 1 {
+		t.Fatalf("%v %+v", err, devices)
+	}
+	if p := loadSnippet(t, devices[0].Config).Printers[0]; p.Raw == nil || p.Raw.Address != "[fd00::9]:9100" {
+		t.Fatalf("raw IPv6 snippet: %+v\n%s", p, devices[0].Config)
 	}
 }

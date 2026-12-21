@@ -100,8 +100,8 @@ var (
 	safeHost = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)
 )
 
-// suggest turns what was found into devices to add: one printer and one
-// scanner per machine, leaving out what is configured or Platen itself.
+// suggest turns what was found into devices to add: a device announced over
+// several services is offered once, leaving out what is configured or Platen itself.
 func suggest(cfg *config.Config, found []mdns.Found) []DiscoveredDevice {
 	best := map[string]mdns.Found{}
 	var order []string
@@ -110,7 +110,7 @@ func suggest(cfg *config.Config, found []mdns.Found) []DiscoveredDevice {
 		if !ok || isSelf(cfg, f) || configured(cfg, pref.kind, f) {
 			continue
 		}
-		key := pref.kind + "\x00" + strings.ToLower(f.Host)
+		key := pref.kind + "\x00" + strings.ToLower(f.Host) + "\x00" + strings.ToLower(f.Instance)
 		if have, seen := best[key]; seen {
 			if pref.rank < servicePreference[have.Type].rank {
 				best[key] = f
@@ -228,7 +228,8 @@ func suggestion(f mdns.Found, taken map[string]bool) (DiscoveredDevice, bool) {
 			lines = append(lines, "insecure_tls: true")
 		}
 	case "_pdl-datastream._tcp":
-		lines = append(lines, "raw:", "  address: "+hostPort)
+		address, _ := json.Marshal(hostPort)
+		lines = append(lines, "raw:", "  address: "+string(address))
 		if language := rawLanguage(f.Text["pdl"]); language != "" {
 			lines = append(lines, "  language: "+language)
 		} else {
