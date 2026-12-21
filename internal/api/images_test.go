@@ -6,6 +6,8 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -66,5 +68,25 @@ func TestScanDocumentAsPictures(t *testing.T) {
 	}
 	if status, _ := f.do(t, "GET", "/api/v1/scans/scn_aaaaaaaaaa/document?format=png", nil); status != 404 {
 		t.Errorf("missing scan: %d", status)
+	}
+}
+
+func TestAPictureDownloadThatFailsMidwayIsCutOff(t *testing.T) {
+	f := newFixture(t, false)
+	_, sc := f.do(t, "POST", "/api/v1/scans", map[string]any{"resolution": 75})
+	id := sc["id"].(string)
+	_, sc = f.do(t, "POST", "/api/v1/scans/"+id+"/pages", nil)
+	second := sc["pages"].([]any)[1].(map[string]any)["id"].(string)
+	page := filepath.Join(f.cfg.Server.DataDir, "scans", id, second+".jpg")
+	if err := os.WriteFile(page, []byte("not a picture"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(f.srv.URL + "/api/v1/scans/" + id + "/document?format=png")
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if _, err := io.ReadAll(resp.Body); err == nil {
+		t.Errorf("a broken download ended like a complete one (status %d)", resp.StatusCode)
 	}
 }
