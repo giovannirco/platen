@@ -15,6 +15,7 @@ import (
 )
 
 type scanIn struct {
+	Preset          string                `json:"preset,omitempty" jsonschema:"run this scan preset (see list_presets): it scans with the preset's settings and sends the document where the preset says; no other scan setting may be given with it"`
 	ScanID          string                `json:"scan_id,omitempty" jsonschema:"continue an existing scan: scan one more page into it (other settings are ignored)"`
 	Scanner         string                `json:"scanner,omitempty" jsonschema:"scanner id; leave empty for the default scanner"`
 	Source          string                `json:"source,omitempty" jsonschema:"flatbed or feeder; default: the flatbed when there is one"`
@@ -66,6 +67,9 @@ type scanOut struct {
 	DocumentURL  string    `json:"document_url" jsonschema:"address where a person can download the document"`
 	Resource     string    `json:"resource" jsonschema:"MCP resource URI of the document"`
 	Paperless    *filedOut `json:"paperless,omitempty"`
+	Preset       string    `json:"preset,omitempty" jsonschema:"the preset this scan was made with"`
+	Destination  string    `json:"destination,omitempty" jsonschema:"where the preset sent the document: paperless, email or none"`
+	SentTo       string    `json:"sent_to,omitempty" jsonschema:"the address the preset emailed the document to"`
 	Message      string    `json:"message"`
 }
 
@@ -139,6 +143,9 @@ func (s *server) scanDocument(ctx context.Context, req *mcp.CallToolRequest, in 
 		firstNew int
 		done     bool
 	)
+	if in.Preset != "" {
+		return s.runPreset(ctx, in)
+	}
 	if reply, ok := answer(req, key); ok {
 		// The person answered "scan another page?" for a scan started earlier in this call.
 		subject, err := s.verify(req.Params.RequestState, key)
@@ -278,6 +285,17 @@ func (s *server) addScanTools(srv *mcp.Server) {
 	scanSchema.Properties["source"].Enum = []any{"flatbed", "feeder"}
 	scanSchema.Properties["color"].Enum = []any{"color", "gray"}
 	scanSchema.Properties["format"].Enum = []any{"pdf", "jpeg", "png"}
+	scanAnnotations := additive("Scan a document")
+	if presets := s.hub.Presets(); len(presets) > 0 {
+		ids := make([]any, len(presets))
+		for i, p := range presets {
+			ids[i] = p.ID
+			if p.Destination != "none" {
+				scanAnnotations = reaching("Scan a document")
+			}
+		}
+		scanSchema.Properties["preset"].Enum = ids
+	}
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:  "scan_document",
@@ -285,7 +303,7 @@ func (s *server) addScanTools(srv *mcp.Server) {
 		Description: "Scan the page on the scanner glass (or every page in the feeder) and return it as a picture you can read, plus a PDF. " +
 			"The person has to put the paper on the scanner first, so make sure they did. " +
 			"A flatbed scans one page per call: call again with scan_id to add the next page to the same document.",
-		Annotations: additive("Scan a document"),
+		Annotations: scanAnnotations,
 		InputSchema: scanSchema,
 		Meta:        uiMeta(uiScan),
 	}, s.scanDocument)
@@ -414,6 +432,7 @@ func (s *server) addScanTools(srv *mcp.Server) {
 		return &mcp.CallToolResult{Content: text("Deleted scan %s.", in.ScanID)}, deletedOut{Deleted: in.ScanID}, nil
 	})
 
+	s.addPresetTools(srv)
 	if !s.hub.EmailEnabled() {
 		return
 	}

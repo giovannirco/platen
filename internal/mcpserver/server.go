@@ -60,6 +60,7 @@ Scanning:
 - The glass and the feeder may scan at different resolutions: list_devices gives the valid ones for each source in sources_detail.
 - A flatbed takes one page at a time. To add pages to the same document, call scan_document again with the scan_id you got, after the person has placed the next page (or set ask_for_more_pages and Platen asks them).
 - To file a scan, look at the page, propose a title, tags, correspondent and document date, check them with the person, then call file_scan_in_paperless.
+- Scan presets (list_presets) are scans the person set up in advance, often with a destination: scan_document with preset scans with the preset's settings and files or emails the document as the preset says. Use one when the person names it.
 
 Documents already in Paperless can be found with search_paperless and printed with print_document (paperless_document_id).`
 
