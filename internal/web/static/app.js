@@ -155,6 +155,7 @@ const state = {
   devicesKey: '',        // what the device lists looked like when last rendered
   meta: null,            // Paperless tags, correspondents, types
   queues: [],
+  found: null,           // the devices search: searching, devices or error
   print: { source: 'file', file: null, paperlessId: 0, copies: 1, check: null },
   scan: null,            // the scan being worked on
   page: null,            // id of the page shown on the stage
@@ -177,7 +178,7 @@ function tankColor(m) {
   return '#1b1a17';
 }
 
-function printerCard(p) {
+function printerCard(p, detail = false) {
   const card = h('article', { class: 'card device' });
   const pillClass = p.online ? (stateClass[p.state] ?? '') : 'bad';
   const reasons = (p.state_reasons || []).map((r) => r.replace(/-(warning|report|error)$/, '').replaceAll('-', ' '));
@@ -186,6 +187,8 @@ function printerCard(p) {
       h('div', {}, h('div', { class: 'device-name' }, p.name), h('div', { class: 'device-model' }, p.online ? (p.make_and_model || (isRaw(p) ? t('printer.raw', { language: languageNames[p.language] ?? p.language }) : t('printer.defaultName'))) : t('printer.notReachable'))),
       h('span', { class: `pill ${pillClass}` }, p.online ? (stateText(p.state) || p.state) : t('state.offline'))),
   );
+  const uri = detail && state.info?.ipp_uris?.[p.id];
+  if (uri) card.append(h('div', { class: 'device-uri' }, h('span', { class: 'device-model' }, t('devices.ippURI')), h('code', {}, uri), copyButton(uri)));
   if (!p.online) {
     card.append(h('p', { class: 'note' }, p.error || t('printer.noAnswer')));
     return card;
@@ -201,6 +204,7 @@ function printerCard(p) {
     })));
   }
   const meta = h('div', { class: 'device-meta' });
+  if (detail) meta.append(h('span', {}, t('devices.kind') + ' ', h('b', {}, isRaw(p) ? t('devices.kind.raw', { language: languageNames[p.language] ?? p.language }) : 'IPP')));
   if (p.media_labels?.length) meta.append(h('span', {}, t('printer.paper') + ' ', h('b', {}, [...new Set(p.media_labels)].slice(0, 2).join(', '))));
   if (!isRaw(p)) meta.append(h('span', {}, t('printer.queue') + ' ', h('b', {}, String(p.queued_jobs))));
   if ((p.sides || []).length > 1) meta.append(h('span', {}, h('b', {}, t('printer.twoSided'))));
@@ -244,6 +248,21 @@ function paperlessCard() {
   return card;
 }
 
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const area = h('textarea', { readonly: true, style: { position: 'fixed', opacity: '0' } }, text);
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  if (!ok) throw new Error(t('devices.copyFailed'));
+}
+
+function copyButton(text) {
+  return h('button', { class: 'btn ghost', type: 'button',
+    onclick: (ev) => busy(ev.currentTarget, async () => { await copyText(text); toast(t('devices.copied')); }) }, t('devices.copy'));
+}
+
 function renderHome() {
   const grid = $('#device-grid');
   grid.replaceChildren(...state.printers.map(printerCard), ...state.scanners.map(scannerCard), ...(state.info?.paperless ? [paperlessCard()] : []));
@@ -255,6 +274,43 @@ function renderHome() {
     ...state.scans.slice(0, 4).map((s) => ({ at: s.created_at, row: scanRow(s) })),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5).map((x) => x.row);
   $('#recent-list').replaceChildren(...(recent.length ? recent : [h('div', { class: 'empty' }, t('home.noRecent'))]));
+}
+
+// ---- devices -----------------------------------------------------------------
+
+const serviceNames = { '_ipp._tcp': 'IPP', '_ipps._tcp': 'IPPS', '_uscan._tcp': 'eSCL', '_uscans._tcp': 'eSCL (TLS)' };
+
+function foundCard(d) {
+  return h('article', { class: 'card device' },
+    h('div', { class: 'device-head' },
+      h('div', {}, h('div', { class: 'device-name' }, d.name), h('div', { class: 'device-model' }, d.model || d.host)),
+      h('span', { class: 'pill' }, t(d.kind === 'scanner' ? 'devices.kind.scanner' : 'devices.kind.printer'))),
+    h('div', { class: 'device-meta' },
+      h('span', {}, t('devices.via') + ' ', h('b', {}, serviceNames[d.service] ?? t('devices.service.raw'))),
+      h('span', {}, h('b', {}, [d.host, ...d.addresses].join(' · ')))),
+    h('pre', { class: 'code' }, d.config),
+    h('div', { class: 'device-actions' }, copyButton(d.config)));
+}
+
+function renderDevices() {
+  const grid = $('#devices-grid');
+  grid.replaceChildren(...state.printers.map((p) => printerCard(p, true)), ...state.scanners.map(scannerCard));
+  if (!state.printers.length && !state.scanners.length) grid.append(h('div', { class: 'empty' }, t('home.noDevices')));
+  const f = state.found;
+  $('#btn-discover').disabled = !f || !!f.searching;
+  const empty = (key, vars) => [h('div', { class: 'empty' }, t(key, vars))];
+  $('#found-grid').replaceChildren(...(!f || f.searching ? empty('devices.searching')
+    : f.error ? empty('devices.searchFailed', { error: f.error })
+      : f.devices.length ? f.devices.map(foundCard) : empty('devices.noneFound')));
+}
+
+async function discover() {
+  if (state.found?.searching) return;
+  state.found = { searching: true };
+  renderDevices();
+  try { state.found = { devices: (await api('GET', '/devices/discover')).devices }; }
+  catch (err) { state.found = { error: err.message }; }
+  renderDevices();
 }
 
 // ---- activity ----------------------------------------------------------------
@@ -967,7 +1023,7 @@ async function refreshDevices() {
   const key = JSON.stringify([p.printers, s.scanners]);
   if (key === state.devicesKey) return;
   state.devicesKey = key;
-  renderHome(); renderPrintOptions(); renderScanners();
+  renderHome(); renderPrintOptions(); renderScanners(); renderDevices();
 }
 async function refreshJobs() { state.jobs = (await api('GET', '/jobs?limit=30')).jobs; renderHome(); renderActivity(); }
 async function refreshQueues() {
@@ -999,7 +1055,7 @@ function listen() {
 
 async function route() {
   const [, view = 'home', arg] = location.hash.split('/');
-  const name = ['print', 'scan', 'activity'].includes(view) ? view : 'home';
+  const name = ['print', 'scan', 'activity', 'devices'].includes(view) ? view : 'home';
   for (const s of $$('.view')) s.hidden = s.id !== `view-${name}`;
   for (const a of $$('[data-view]')) {
     if (a.dataset.view === name) a.setAttribute('aria-current', 'page');
@@ -1016,6 +1072,7 @@ async function route() {
   if (name === 'scan') renderScan();
   if (name === 'print') checkPrint();
   if (name === 'activity') refreshQueues().catch(() => {});
+  if (name === 'devices' && !state.found) discover();
   window.scrollTo(0, 0);
 }
 
@@ -1031,11 +1088,16 @@ function applyLocale() {
   renderPrintOptions();
   renderScanners();
   renderActivity();
+  renderDevices();
   renderScan();
   checkPrint();
   const [, view = 'home'] = location.hash.split('/');
-  const name = ['print', 'scan', 'activity'].includes(view) ? view : 'home';
+  const name = ['print', 'scan', 'activity', 'devices'].includes(view) ? view : 'home';
   document.title = t('title.' + name);
+}
+
+function initDevices() {
+  $('#btn-discover').addEventListener('click', discover);
 }
 
 function initChrome() {
@@ -1070,7 +1132,7 @@ function initChrome() {
 }
 
 async function main() {
-  initChrome(); initPrint(); initScan();
+  initChrome(); initPrint(); initScan(); initDevices();
   window.addEventListener('hashchange', route);
   try {
     state.info = await api('GET', '/info');
