@@ -84,6 +84,11 @@ func TestPresets(t *testing.T) {
 	if spec.Paths["/api/v1/presets"]["get"] == nil || spec.Paths["/api/v1/presets/{id}/run"]["post"] == nil || spec.Components.Schemas["Preset"] == nil || spec.Components.Schemas["PresetRun"] == nil {
 		t.Error("the OpenAPI document does not describe presets")
 	}
+	run, _ := spec.Paths["/api/v1/presets/{id}/run"]["post"].(map[string]any)
+	bad, _ := run["responses"].(map[string]any)["400"].(map[string]any)
+	if desc, _ := bad["description"].(string); !strings.Contains(desc, "correspondent or document type") {
+		t.Errorf("the OpenAPI run endpoint does not explain its 400: %v", bad)
+	}
 }
 
 func TestNoPresets(t *testing.T) {
