@@ -691,3 +691,16 @@ func TestReceiptPrinter(t *testing.T) {
 		t.Errorf("the receipt printer got no ESC/POS job: %q", job[:min(len(job), 16)])
 	}
 }
+
+func TestURI(t *testing.T) {
+	for base, want := range map[string]string{
+		"http://platen.lan:8080":    "ipp://platen.lan:8080/ipp/print/inkjet",
+		"http://192.168.1.20":       "ipp://192.168.1.20:80/ipp/print/inkjet",
+		"https://print.example.net": "ipps://print.example.net:443/ipp/print/inkjet",
+		"http://[fd00::20]:8080":    "ipp://[fd00::20]:8080/ipp/print/inkjet",
+	} {
+		if got := ippserver.URI(base, "inkjet"); got != want {
+			t.Errorf("%s: got %s, want %s", base, got, want)
+		}
+	}
+}

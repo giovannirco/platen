@@ -19,20 +19,9 @@ import (
 
 // printerURIs lists the IPP address of every printer, for adding one by hand.
 func printerURIs(cfg *config.Config) []string {
-	u, err := url.Parse(cfg.Server.BaseURL)
-	if err != nil {
-		return nil
-	}
-	scheme, port := "ipp", u.Port()
-	if u.Scheme == "https" {
-		scheme = "ipps"
-	}
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
-	}
 	var out []string
 	for _, p := range cfg.Printers {
-		out = append(out, scheme+"://"+net.JoinHostPort(u.Hostname(), port)+ippserver.Path(p.ID))
+		out = append(out, ippserver.URI(cfg.Server.BaseURL, p.ID))
 	}
 	return out
 }

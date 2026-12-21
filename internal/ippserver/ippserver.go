@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,6 +66,23 @@ func (s *Server) Handler() http.Handler {
 
 // Path returns the HTTP path of a printer.
 func Path(id string) string { return "/ipp/print/" + id }
+
+// URI returns the IPP address of a printer behind baseURL, which people type
+// when their system does not find the printer by itself.
+func URI(baseURL, id string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return ""
+	}
+	scheme, port := "ipp", u.Port()
+	if u.Scheme == "https" {
+		scheme = "ipps"
+	}
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return scheme + "://" + net.JoinHostPort(u.Hostname(), port) + Path(id)
+}
 
 // failure is an IPP error status with a message for the person printing.
 type failure struct {
