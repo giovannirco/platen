@@ -84,7 +84,7 @@ type devicesOut struct {
 	Scanners   []hub.ScannerStatus    `json:"scanners" jsonschema:"the configured scanners with their current state"`
 	Paperless  paperlessInfo          `json:"paperless" jsonschema:"whether documents can be filed in Paperless-ngx"`
 	WebURL     string                 `json:"web_url" jsonschema:"address of the Platen web interface for people"`
-	Discovered []hub.DiscoveredDevice `json:"discovered,omitempty" jsonschema:"with discover: printers and scanners on the network that are not configured, each with the YAML (config) a person adds to the printers or scanners of Platen's configuration file"`
+	Discovered []hub.DiscoveredDevice `json:"discovered,omitempty" jsonschema:"with discover: printers and scanners on the network that are not configured, each with the YAML (config) a person adds to Platen's configuration file; it starts with the printers: or scanners: key, and under an existing list only the lines from - id: on are pasted"`
 }
 
 type paperlessInfo struct {
