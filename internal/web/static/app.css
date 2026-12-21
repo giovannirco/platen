@@ -124,7 +124,7 @@ a { color: var(--accent-strong); }
 /* ---- bottom tab bar (phones) ---- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -329,6 +329,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .dialog form { padding: 22px; display: grid; gap: 12px; }
 .dialog h2 { font-size: 1.3rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.found-note { margin: 0 0 14px; }
+.device-uri { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.device-uri code { font: .84rem var(--mono); overflow-wrap: anywhere; }
 .code { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font: .84rem/1.5 var(--mono); overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
 .error { color: var(--bad); font-weight: 600; }
 

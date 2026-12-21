@@ -28,6 +28,7 @@
       <a href="#/print" data-view="print" data-i18n="nav.print">Print</a>
       <a href="#/scan" data-view="scan" data-i18n="nav.scan">Scan</a>
       <a href="#/activity" data-view="activity" data-i18n="nav.activity">Activity</a>
+      <a href="#/devices" data-view="devices" data-i18n="nav.devices">Devices</a>
     </nav>
     <div class="top-actions">
       <button class="icon-btn" id="btn-connect" type="button" title="Connect an AI agent or a script" data-i18n-title="top.connect.title">
@@ -296,6 +297,21 @@
         </div>
       </div>
     </section>
+
+    <!-- Devices -->
+    <section id="view-devices" class="view" hidden>
+      <div class="view-head">
+        <h1 data-i18n="devices.title">Devices</h1>
+        <p class="lede" data-i18n="devices.lede">Every printer and scanner in the configuration, and the ones on the network that are not added yet.</p>
+      </div>
+      <div class="grid" id="devices-grid"></div>
+      <div class="view-head sub">
+        <h2 data-i18n="devices.found">Found on the network</h2>
+        <button class="btn ghost" id="btn-discover" type="button" data-i18n="devices.searchAgain">Search again</button>
+      </div>
+      <p class="note found-note" data-i18n="devices.foundLede">Printers and scanners that announce themselves on this network and are not configured. To add one, copy its lines into platen.yaml, under printers or scanners, and restart Platen.</p>
+      <div class="grid" id="found-grid" aria-live="polite"></div>
+    </section>
   </main>
 
   <nav class="tabbar" aria-label="Sections" data-i18n-aria-label="nav.sections">
@@ -303,6 +319,7 @@
     <a href="#/print" data-view="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z"/></svg><span data-i18n="nav.print">Print</span></a>
     <a href="#/scan" data-view="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg><span data-i18n="nav.scan">Scan</span></a>
     <a href="#/activity" data-view="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z"/></svg><span data-i18n="nav.activity">Activity</span></a>
+    <a href="#/devices" data-view="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H4zM9 19h6M12 15v4"/></svg><span data-i18n="nav.devices">Devices</span></a>
   </nav>
 
   <!-- Dialogs -->
