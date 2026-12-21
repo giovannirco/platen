@@ -288,3 +288,15 @@ func TestLongHeadersStayWithinTheLineLimit(t *testing.T) {
 		t.Errorf("file name %q: %v", name, err)
 	}
 }
+
+func TestScansAreNeverSentUnencryptedToAnotherMachine(t *testing.T) {
+	srv := testutil.NewSMTP(t, testutil.SMTPPlain)
+	cfg := mailer.Config{Addr: testutil.SMTPHost + ":25", From: "platen@example.com", Dial: redirect(srv.Addr)}
+	err := mailer.Send(context.Background(), cfg, message(t, "Scan", []byte("%PDF-")))
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Errorf("got %v", err)
+	}
+	if len(srv.Messages()) != 0 {
+		t.Error("the scan was sent in clear")
+	}
+}

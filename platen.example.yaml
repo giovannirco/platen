@@ -86,9 +86,9 @@ paperless:
 
 # Send scans by email. Without allowed_recipients, email is off.
 # email:
-#   # Port 587 (and 25) use STARTTLS, port 465 TLS from the start. Platen does
-#   # not send the password over an unencrypted connection, unless the server
-#   # runs on the same machine.
+#   # Port 587 (and 25) use STARTTLS, port 465 TLS from the start. Platen
+#   # sends nothing over an unencrypted connection, unless the server runs on
+#   # the same machine.
 #   smtp: "smtp.example.com:587"
 #   username: "platen@example.com"
 #   # The password: a file, or the PLATEN_SMTP_PASSWORD environment variable.

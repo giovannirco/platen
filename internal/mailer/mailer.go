@@ -98,8 +98,8 @@ type Message struct {
 	Attachment  []byte
 }
 
-// Send delivers a message. The password is only sent over an encrypted
-// connection, unless the server is on this machine.
+// Send delivers a message. It is only sent over an encrypted connection,
+// unless the server is on this machine.
 func Send(ctx context.Context, cfg Config, msg Message) error {
 	if len(msg.Attachment) > MaxAttachment {
 		return fmt.Errorf("%w: the attachment is %.1f MB; email takes at most %d MB", ErrTooLarge, float64(len(msg.Attachment))/(1<<20), MaxAttachment>>20)
@@ -151,10 +151,10 @@ func Send(ctx context.Context, cfg Config, msg Message) error {
 			return fmt.Errorf("%s: STARTTLS: %w", cfg.Addr, err)
 		}
 	}
+	if _, encrypted := c.TLSConnectionState(); !encrypted && !isLocal(host) {
+		return fmt.Errorf("%s offers no STARTTLS, and Platen does not send scans or the mail password unencrypted; use port 587 or 465", cfg.Addr)
+	}
 	if cfg.Username != "" {
-		if _, encrypted := c.TLSConnectionState(); !encrypted && !isLocal(host) {
-			return fmt.Errorf("%s offers no STARTTLS, and Platen does not send the mail password unencrypted; use port 587 or 465", cfg.Addr)
-		}
 		if err := c.Auth(smtp.PlainAuth("", cfg.Username, cfg.Password, host)); err != nil {
 			return fmt.Errorf("%s: log in as %s: %w", cfg.Addr, cfg.Username, err)
 		}
