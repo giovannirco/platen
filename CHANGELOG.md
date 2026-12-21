@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.3.0](https://github.com/giovannirco/platen/releases/tag/v0.3.0) — 2026-12-21
+
+The first half of the road to 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)). Reports from real devices are very welcome, in issues or in [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md).
+
+### Added
+
+- **IPP printer mode** ([#47](https://github.com/giovannirco/platen/pull/47)). With `ipp_server.enabled`, every configured printer is also an IPP Everywhere / AirPrint / Mopria printer at `/ipp/print/<id>` on Platen's own port, and with `ipp_server.advertise` it is announced over mDNS, so computers and phones add it from their own print dialog. Jobs go through Platen's pipeline: PDF rendering for raster-only printers, sheet limits and history. Print dialogs authenticate with any user name and a token as the password; trusted networks need none. Checked with CUPS' `ipptool` conformance tests and macOS' mDNS; no phone or computer has printed through it on real paper yet.
+- **Raw printers** ([#45](https://github.com/giovannirco/platen/pull/45)): printers without IPP, over a USB device file (`/dev/usb/lp*`) or a port-9100 socket, with Platen writing PCL (black and white), PostScript or ESC/POS for receipt printers. They can be shared through IPP printer mode too.
+- **Devices view and discovery** ([#55](https://github.com/giovannirco/platen/pull/55)): a page with every printer and scanner, and the printers and scanners found on the network over mDNS with their configuration ready to copy. REST `GET /api/v1/devices/discover`, MCP `list_devices` with `discover`.
+- **Scanning**:
+  - every resolution each source reports, for the glass and the feeder separately ([#41](https://github.com/giovannirco/platen/pull/41));
+  - crop, auto-trim and straighten pages, non-destructive like the other adjustments ([#42](https://github.com/giovannirco/platen/pull/42), closes [#24](https://github.com/giovannirco/platen/issues/24));
+  - skip blank pages on feeder scans; the detector keeps a page with a signature or a stamp ([#43](https://github.com/giovannirco/platen/pull/43));
+  - download a scan as JPEG or PNG, one picture or a ZIP with one per page ([#49](https://github.com/giovannirco/platen/pull/49));
+  - send a scan by email over SMTP, only to `email.allowed_recipients` and never unencrypted except to localhost ([#50](https://github.com/giovannirco/platen/pull/50)).
+- **Copying**: two-sided copies of two-sided feeder scans, and ID card copies with both sides on one sheet at actual size ([#48](https://github.com/giovannirco/platen/pull/48)).
+- **Printers**: a test page with nozzle patterns, colour and grey bars and the ink levels, and a link to the printer's own maintenance page ([#44](https://github.com/giovannirco/platen/pull/44)).
+- **Alerts**: a webhook when ink runs low or is refilled, or the printer reports a jam, an open cover or goes offline, once per change; works with ntfy and Home Assistant. `PLATEN_ALERTS_WEBHOOK_URL` keeps the address out of the file ([#46](https://github.com/giovannirco/platen/pull/46)).
+- **Raspberry Pi**: `linux_armv6` and `linux_armv7` binaries and a `linux/arm/v7` image ([#39](https://github.com/giovannirco/platen/pull/39)), and guides for the [Raspberry Pi](docs/raspberry-pi.md) and for [USB printers, scanners and print bridges](docs/usb.md) ([#54](https://github.com/giovannirco/platen/pull/54)).
+- **Documentation**: [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md) with a device report template ([#40](https://github.com/giovannirco/platen/pull/40)), what Platen adds over driverless printing, and how Platen is built ([#51](https://github.com/giovannirco/platen/pull/51)).
+
+### Changed
+
+- `GET /api/v1/scans/{id}/document` always returns the PDF unless `?format=jpeg|png` is given. It used to return whichever document was built last.
+- PWG Raster and Apple Raster (URF) uploads are accepted wherever documents are.
+- CI and release runs give the race test suite 20 minutes ([#52](https://github.com/giovannirco/platen/pull/52)).
+
+### Upgrade notes
+
+- Nothing to change in an existing configuration. The new sections (`ipp_server`, `alerts`, `email`, raw printers) are off until configured.
+- IPP printer mode is refused when Platen has neither tokens nor trusted networks, whatever `auth.open` says.
+- mDNS advertising and discovery need the host network: `network_mode: host` with Docker, `hostNetwork: true` on Kubernetes, and UDP 5353 open.
+
 ## [0.2.2](https://github.com/giovannirco/platen/releases/tag/v0.2.2) — 2026-12-20
 
 ### Added
