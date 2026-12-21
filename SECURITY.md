@@ -60,7 +60,7 @@ Without the view permission on tasks, the upload still succeeds, but Platen cann
 
 With `email` configured, a token can send the PDF of any stored scan out of your network. `email.allowed_recipients` is what limits where: only an exact address on the list, or an address of exactly a listed `@domain` (`@example.com` does not match `example.com.attacker.net` or `sub.example.com`), is accepted, so a leaked token or a misled agent cannot mail documents to anyone else. Keep the list short, and prefer exact addresses to domains you do not control entirely. Without a list, email is off.
 
-The recipient must be one address. Line breaks in the recipient or the subject are refused, so no header can be added. Platen logs only the recipient's domain, never the password. The password is sent only over TLS, unless the mail server runs on the same machine; pass it in `PLATEN_SMTP_PASSWORD` or `email.password_file`, and prefer an app password over the account's own.
+The recipient must be one address. Line breaks in the recipient or the subject are refused, so no header can be added. Platen logs only the recipient's domain, never the password. Nothing is sent without TLS, neither the password nor the scan, unless the mail server runs on the same machine; pass it in `PLATEN_SMTP_PASSWORD` or `email.password_file`, and prefer an app password over the account's own.
 
 ## Supply chain
 

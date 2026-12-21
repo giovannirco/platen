@@ -50,7 +50,7 @@ email:
   allowed_recipients: ["me@example.com", "@example.com"]
 ```
 
-- **Port.** 587 and 25 start unencrypted and switch to TLS with STARTTLS; 465 uses TLS from the start. If the server offers no STARTTLS, Platen refuses to log in rather than send the password in clear, unless the server is on the same machine (`localhost:25`, a local relay).
+- **Port.** 587 and 25 start unencrypted and switch to TLS with STARTTLS; 465 uses TLS from the start. If the server offers no STARTTLS, Platen sends nothing: neither the password nor the scan travels in clear, unless the server is on the same machine (`localhost:25`, a local relay).
 - **Password.** Put it in a file (`password_file`, for example a Docker or systemd secret) or in `PLATEN_SMTP_PASSWORD`. Use an app password where the provider has them.
 - **Gmail.** Turn on two-step verification, create an app password, and use `smtp.gmail.com:587` with the full Gmail address as `username` and `from`.
 - **Fastmail.** Create an app password with SMTP access under Settings, Privacy & Security, and use `smtp.fastmail.com:465` with your Fastmail address.

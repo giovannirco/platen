@@ -318,7 +318,7 @@ func (p Paperless) Enabled() bool { return p.URL != "" && p.Token != "" }
 type Email struct {
 	// SMTP is the mail server as host:port. Port 465 speaks TLS from the start;
 	// on any other port Platen upgrades the connection with STARTTLS, and it
-	// refuses to send the password unencrypted unless the server is this machine.
+	// sends nothing unencrypted unless the server is this machine.
 	SMTP     string `yaml:"smtp" json:"smtp,omitempty"`
 	Username string `yaml:"username" json:"-"`
 	// Password is read from PasswordFile or PLATEN_SMTP_PASSWORD.
