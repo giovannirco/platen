@@ -136,7 +136,7 @@ presets:
 - REST: `GET /api/v1/presets`, `POST /api/v1/presets/{id}/run`. The run scans, builds the document and sends it to the destination, and answers with the scan.
 - MCP: `list_presets` and a `preset` argument to `scan_document`.
 - **Starting a scan from outside.** The run endpoint is what a Home Assistant button, an NFC tag or a phone shortcut calls. This is how Platen replaces a printer's own Scan button, which every vendor implements differently and which Platen does not drive.
-- Paperless names (tags, correspondent, document type) are resolved when the preset runs, and an unknown name fails the run with the list of known ones.
+- Paperless names are resolved when the preset runs, before anything is scanned: an unknown correspondent or document type fails the run with the list of known ones. Tags that don't exist yet are created, as when filing by hand.
 
 ### Scan to email
 

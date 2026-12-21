@@ -62,6 +62,7 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 - Two-sided copy: a two-sided feeder scan prints front and back on each sheet when the printer prints both sides. Platen counts the blank pages it leaves out but not where they were, so a scan with skipped blank pages or an odd number of pages is copied one-sided, and the copy view says why.
 - ID card copy: scan the front of a card on the glass, turn it over, scan the back, and both sides print on one sheet at actual size, one above the other. Place the card in the top-left corner of the glass: Platen trims the background around the card and, when it can't find the card, takes the card-sized area (85.6 × 54 mm) in that corner. In the API, `layout: "id-card"` in the print request of a two-page scan.
 - Send a scan by email as a PDF, from the web page, the API or an agent, only to the addresses or domains you allow.
+- **Scan presets**: a named scan with fixed settings that also files the document in Paperless or emails it, run with one tap in the web page, one API call (a Home Assistant button, an NFC tag) or one agent request. See [Scan presets](#scan-presets).
 
 **Paperless-ngx**
 
@@ -70,7 +71,7 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 
 **For agents (MCP)**
 
-- Twelve tools (thirteen with email) with output schemas and annotations; scans come back as pictures the model can read.
+- Twelve tools (plus `email_scan` with email and `list_presets` with presets) with output schemas and annotations; scans come back as pictures the model can read.
 - Asks the *person* (not the model) before using a lot of paper, and between flatbed pages, through the protocol's elicitation mechanism.
 - Stateless Streamable HTTP endpoint (protocol revision 2026-07-28) and stdio; older clients work too.
 - Two interactive views for hosts that support MCP Apps: printer status with ink gauges, and the scanned page with "scan next page".
@@ -227,7 +228,8 @@ Then just ask: *"Scan the page on the printer and tell me what it is"*, *"File i
 | `print_document` | Print from a URL, Paperless, a scan, text, a file or inline content; `dry_run` reports pages and sheets |
 | `print_test_page` | Print one sheet with nozzle patterns, colour and grey bars and alignment lines |
 | `list_print_jobs` / `cancel_print_job` | History and cancelling |
-| `scan_document` | Scan a page and return it as a picture and a PDF; `scan_id` adds a page to the same document |
+| `scan_document` | Scan a page and return it as a picture and a PDF; `scan_id` adds a page to the same document; `preset` runs a scan preset |
+| `list_presets` | The scan presets (only when `presets` are configured) |
 | `adjust_scan_page` | Crop, trim, straighten or rotate a page, or make a faint one readable; reversible |
 | `list_scans` / `delete_scan` | Scans held by Platen |
 | `file_scan_in_paperless` | File a scan with title, tags, correspondent, type and date |
@@ -269,6 +271,38 @@ The full API is described at `/api/openapi.json`. The command line can print and
 If a printer is busy and refuses a job, the API returns HTTP 409 with error code `busy`. The document was not accepted; wait for the printer to finish before submitting it again. Once a job is accepted, follow its status in Activity. A failed history refresh does not mean the print failed.
 
 ![The scan page](docs/img/scan.png)
+
+## Scan presets
+
+A preset is a scan you set up once: its scanner, source, sides, resolution, colour, paper, blank-page skipping and adjustments, and where the document goes.
+
+```yaml
+presets:
+  - id: mail
+    name: "Mail to Paperless"
+    scanner: epson          # optional; the default scanner otherwise
+    source: feeder
+    duplex: true
+    resolution: 300
+    color: gray
+    skip_blank: true
+    adjust: { deskew: true }
+    destination:
+      paperless: { tags: ["inbox"], document_type: "Letter" }
+      # or email: { to: "me@example.com", subject: "Scanned mail" }
+      # or no destination: the scan is kept, to file or send from the web page
+```
+
+- **Web page.** Presets are buttons above the scan settings. A tap scans, shows the pages as they come in, and links to the filed document or says whom it was sent to.
+- **API.** `GET /api/v1/presets` lists them; `POST /api/v1/presets/mail/run` runs one and answers with the scan and what its destination did with it. It takes no body, so a Home Assistant button, an NFC tag or a phone shortcut can call it: see [docs/home-assistant.md](docs/home-assistant.md).
+- **Agents.** `list_presets`, and `scan_document` with `preset`.
+- **Paperless names.** The correspondent and the document type must exist in Paperless when the preset runs; otherwise the run fails before anything is scanned, and the error lists the names Paperless knows. Tags that don't exist yet are created, as when filing by hand.
+- **Email.** `to` must be in `email.allowed_recipients`; Platen checks it when it starts.
+- **The printer's Scan button.** Platen does not drive the Scan button on the printer, which every vendor implements its own way. A preset called from Home Assistant, an NFC tag or a phone shortcut takes its place.
+
+```sh
+curl -X POST -H "Authorization: Bearer $PLATEN_TOKEN" http://platen.lan:8080/api/v1/presets/mail/run
+```
 
 ## How it works
 
