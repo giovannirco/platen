@@ -47,6 +47,11 @@ var (
 // the address.
 var dotAtom = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$")
 
+// asciiDomain is a domain name in plain ASCII. Comparing anything else
+// without regard to case would let lookalikes match: Unicode folds the
+// Kelvin sign to 'k' and the long s to 's'.
+var asciiDomain = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$`)
+
 // Recipient parses one address, with or without a display name, and checks it
 // against allowed: exact addresses, or "@domain" for every address of exactly
 // that domain. Both compare without regard to case.
@@ -63,6 +68,9 @@ func Recipient(raw string, allowed []string) (*mail.Address, error) {
 		return nil, fmt.Errorf("%w: %q: use a plain address, without quotes or spaces before the @", ErrInvalid, raw)
 	}
 	domain := addr.Address[at+1:]
+	if !asciiDomain.MatchString(domain) {
+		return nil, fmt.Errorf("%w: %q: the domain must be plain ASCII letters, digits, '-' and '.'", ErrInvalid, raw)
+	}
 	for _, a := range allowed {
 		if strings.HasPrefix(a, "@") && strings.EqualFold(a[1:], domain) || strings.EqualFold(a, addr.Address) {
 			return addr, nil
