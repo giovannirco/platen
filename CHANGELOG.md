@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-rc.1](https://github.com/giovannirco/platen/releases/tag/v1.0.0-rc.1) — 2026-12-21
+
+The release candidate for 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)): everything planned for 1.0.0 is in. It is a prerelease, so `latest` stays on 0.3.0. 1.0.0 follows once people have confirmed it does what they need; reports in issues or in [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md) are very welcome.
+
+### Added
+
+- **Scan presets** ([#53](https://github.com/giovannirco/platen/pull/53)): saved scan settings with a destination, such as "feeder, two-sided, to Paperless with these tags, correspondent and document type" or "email it to the accountant", started with one tap in the web UI, over REST (`GET /api/v1/presets`, `POST /api/v1/presets/{id}/run`) or over MCP. A Home Assistant button or an NFC tag can start one too.
+- **Home Assistant guide** ([docs/home-assistant.md](docs/home-assistant.md)): ink sensors, preset buttons and alerts.
+
+### Upgrade notes
+
+- Nothing to change in an existing configuration. `presets` is empty until configured.
+
 ## [0.3.0](https://github.com/giovannirco/platen/releases/tag/v0.3.0) — 2026-12-21
 
 The first half of the road to 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)). Reports from real devices are very welcome, in issues or in [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md).
