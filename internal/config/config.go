@@ -32,6 +32,7 @@ type Config struct {
 	Alerts    Alerts    `yaml:"alerts" json:"alerts"`
 	Email     Email     `yaml:"email" json:"email"`
 	IPPServer IPPServer `yaml:"ipp_server" json:"ipp_server"`
+	Presets   []Preset  `yaml:"presets" json:"presets,omitempty"`
 }
 
 // Server holds the HTTP listener and storage settings.
@@ -613,6 +614,7 @@ func (c *Config) Validate() error {
 	if c.Email.Enabled() {
 		errs = append(errs, c.Email.validate()...)
 	}
+	errs = append(errs, c.validatePresets()...)
 
 	if c.Limits.MaxCopies <= 0 {
 		c.Limits.MaxCopies = 10
