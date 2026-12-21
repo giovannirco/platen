@@ -228,8 +228,7 @@ func suggestion(f mdns.Found, taken map[string]bool) (DiscoveredDevice, bool) {
 			lines = append(lines, "insecure_tls: true")
 		}
 	case "_pdl-datastream._tcp":
-		address, _ := json.Marshal(hostPort)
-		lines = append(lines, "raw:", "  address: "+string(address))
+		lines = append(lines, "raw:", "  address: "+yamlString(hostPort))
 		if language := rawLanguage(f.Text["pdl"]); language != "" {
 			lines = append(lines, "  language: "+language)
 		} else {
@@ -243,14 +242,28 @@ func suggestion(f mdns.Found, taken map[string]bool) (DiscoveredDevice, bool) {
 	for _, a := range f.Addrs {
 		d.Addresses = append(d.Addresses, a.String())
 	}
-	name, _ := json.Marshal(f.Instance)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%ss:\n  - id: %s\n    name: %s\n", kind, uniqueID(kind, f.Instance, taken), name)
+	fmt.Fprintf(&b, "%ss:\n  - id: %s\n    name: %s\n", kind, yamlString(uniqueID(kind, f.Instance, taken)), yamlString(f.Instance))
 	for _, l := range lines {
 		b.WriteString("    " + l + "\n")
 	}
 	d.Config = b.String()
 	return d, true
+}
+
+// yamlString quotes s as a YAML double-quoted scalar. JSON quoting is valid
+// YAML, but leaves DEL and the C1 controls as they are, which YAML refuses.
+func yamlString(s string) string {
+	quoted, _ := json.Marshal(s)
+	var b strings.Builder
+	for _, r := range string(quoted) {
+		if r == 0x7f || r >= 0x80 && r <= 0x9f {
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // addressOf picks the address to write in the configuration: an IPv4 address,

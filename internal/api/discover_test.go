@@ -35,7 +35,7 @@ func TestDiscoverDevices(t *testing.T) {
 		t.Fatalf("devices: %v", devices)
 	}
 	d := devices[0].(map[string]any)
-	if d["kind"] != "printer" || d["name"] != "Office" || d["config"] != "printers:\n  - id: office\n    name: \"Office\"\n    uri: ipp://192.168.1.40:631/ipp/print\n" {
+	if d["kind"] != "printer" || d["name"] != "Office" || d["config"] != "printers:\n  - id: \"office\"\n    name: \"Office\"\n    uri: ipp://192.168.1.40:631/ipp/print\n" {
 		t.Fatalf("device: %v", d)
 	}
 

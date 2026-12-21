@@ -3,6 +3,7 @@ package hub_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -261,5 +262,29 @@ func TestDiscoverWritesIPv6RawAddressesThatLoad(t *testing.T) {
 	}
 	if p := loadSnippet(t, devices[0].Config).Printers[0]; p.Raw == nil || p.Raw.Address != "[fd00::9]:9100" {
 		t.Fatalf("raw IPv6 snippet: %+v\n%s", p, devices[0].Config)
+	}
+}
+
+func TestDiscoverQuotesIDsAndControlCharacters(t *testing.T) {
+	names := []string{"Null", "true", "~", "Del\x7fete", "C1\u0085\u009bname", "Bell\x07 tab\t"}
+	var network []mdns.Found
+	for i, name := range names {
+		network = append(network, found(name, "_ipp._tcp", fmt.Sprintf("h%d.local", i), fmt.Sprintf("192.168.1.%d", 100+i), 631, map[string]string{"rp": "ipp/print"}))
+	}
+	h := discoverHub(t, func(context.Context, time.Duration) ([]mdns.Found, error) { return network, nil })
+	devices, err := h.Discover(context.Background(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIDs := map[string]string{"Null": "null", "true": "true", "~": "printer", "Del\x7fete": "del-ete", "C1\u0085\u009bname": "c1-name", "Bell\x07 tab\t": "bell-tab"}
+	for _, name := range names {
+		d := discovered(devices, "printer", name)
+		if d == nil {
+			t.Fatalf("%q was not offered: %+v", name, devices)
+		}
+		p := loadSnippet(t, d.Config).Printers[0]
+		if p.ID != wantIDs[name] || p.Name != name {
+			t.Errorf("%q loads as id %q name %q\n%s", name, p.ID, p.Name, d.Config)
+		}
 	}
 }
