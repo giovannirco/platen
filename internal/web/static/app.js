@@ -160,6 +160,8 @@ const state = {
   scan: null,            // the scan being worked on
   page: null,            // id of the page shown on the stage
   crop: null,            // the crop being drawn: page, rotate and rect in the view
+  presets: [],           // scan presets, shown as buttons above the scan settings
+  presetRun: false,      // true while a preset runs, so its scan is shown as it arrives
 };
 
 const stateClass = { idle: 'ok', processing: 'busy', stopped: 'bad', completed: 'ok', pending: 'busy', held: 'warn', canceled: 'warn', aborted: 'bad', unknown: '' };
@@ -876,6 +878,50 @@ async function doScan(button) {
   });
 }
 
+// presetSummary says in a few words what a preset does, for its button.
+function presetSummary(p) {
+  const parts = [];
+  if (p.source === 'feeder') parts.push(p.duplex ? t('scan.preset.feederBoth') : t('scan.preset.feeder'));
+  if (p.resolution) parts.push(`${p.resolution} dpi`);
+  if (p.color === 'gray') parts.push(t('scan.color.gray'));
+  parts.push(t('scan.preset.to.' + p.destination));
+  return parts.join(' · ');
+}
+
+function renderPresets() {
+  const list = state.presets || [];
+  $('#scan-presets').hidden = list.length === 0;
+  $('#preset-list').replaceChildren(...list.map((p) => h('button', { type: 'button', class: 'btn', 'data-preset': p.id, onclick: (ev) => runPreset(ev.currentTarget, p) },
+    p.name, h('small', {}, presetSummary(p)))));
+}
+
+// runPreset scans, builds the document and sends it where the preset says, in
+// one request. The pages appear as they are scanned, through the scan events.
+async function runPreset(button, preset) {
+  if (state.scan) resetScan();
+  await busy(button, async () => {
+    $('#beam').hidden = false;
+    state.presetRun = true;
+    let run;
+    try {
+      run = await api('POST', `/presets/${encodeURIComponent(preset.id)}/run`);
+    } finally {
+      state.presetRun = false;
+      $('#beam').hidden = true;
+      refreshScans().catch(() => {});
+    }
+    state.scan = run.scan;
+    state.page = run.scan.pages.at(-1)?.id;
+    history.replaceState(null, '', `#/scan/${run.scan.id}`);
+    renderScan();
+    const f = run.paperless;
+    if (f?.status === 'success') toast(t('scan.filedToast'), { link: f.url && { href: f.url, text: t('scan.open') } });
+    else if (f) toast(f.message || t('scan.importPending'));
+    else if (run.email) toast(t('scan.emailedToast', { to: run.email.sent_to }));
+    else toast(t('scan.preset.done', { name: preset.name }));
+  });
+}
+
 async function removePage(pageId) {
   try {
     state.scan = await api('DELETE', `/scans/${state.scan.id}/pages/${pageId}`);
@@ -1046,6 +1092,10 @@ function listen() {
   es.addEventListener('job', () => { clearTimeout(jobTimer); jobTimer = setTimeout(() => { Promise.all([refreshJobs(), refreshDevices()]).catch(() => {}); }, 200); });
   const onScan = (ev) => {
     const e = JSON.parse(ev.data);
+    if (state.presetRun && !state.scan && e.data?.via === 'web') {
+      state.scan = e.data;
+      history.replaceState(null, '', `#/scan/${e.id}`);
+    }
     if (state.scan && e.id === state.scan.id && e.data) { state.scan = e.data; renderScan(); }
     clearTimeout(scanTimer); scanTimer = setTimeout(() => refreshScans().catch(() => {}), 200);
   };
@@ -1089,6 +1139,7 @@ function applyLocale() {
   renderHome();
   renderPrintOptions();
   renderScanners();
+  renderPresets();
   renderActivity();
   renderDevices();
   renderScan();
@@ -1139,6 +1190,7 @@ async function main() {
   try {
     state.info = await api('GET', '/info');
     await Promise.all([refreshDevices(), refreshJobs(), refreshScans()]);
+    api('GET', '/presets').then((r) => { state.presets = r.presets; renderPresets(); }).catch(() => {});
     if (state.info.paperless) api('GET', '/paperless').then((m) => { state.meta = m; renderHome(); }).catch(() => {});
   } catch (err) {
     toast(err.message, { bad: true });
