@@ -101,6 +101,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/scans/{id}/paperless", s.fileScan)
 	api.HandleFunc("POST /api/v1/scans/{id}/email", s.emailScan)
 	api.HandleFunc("POST /api/v1/scans/{id}/print", s.printScan)
+	api.HandleFunc("GET /api/v1/presets", s.presets)
+	api.HandleFunc("POST /api/v1/presets/{id}/run", s.runPreset)
 	api.HandleFunc("GET /api/v1/paperless", s.paperlessMeta)
 	api.HandleFunc("GET /api/v1/paperless/documents", s.paperlessSearch)
 	api.HandleFunc("GET /api/v1/devices/discover", s.discover)
@@ -1035,6 +1037,21 @@ func (s *Server) printScan(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- Paperless ---------------------------------------------------------------
+
+func (s *Server) presets(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"presets": s.hub.Presets()})
+}
+
+// runPreset takes no body, so a Home Assistant rest_command, an NFC tag or
+// curl can start a preset with nothing but the address and a token.
+func (s *Server) runPreset(w http.ResponseWriter, r *http.Request) {
+	run, err := s.hub.RunPreset(r.Context(), r.PathValue("id"), via(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
 
 func (s *Server) paperlessMeta(w http.ResponseWriter, r *http.Request) {
 	meta, err := s.hub.PaperlessMeta(r.Context())
