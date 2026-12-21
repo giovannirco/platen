@@ -108,7 +108,7 @@ They are available per page (`adjust_scan_page`, `POST .../pages/{page}/adjust`)
 
 ### Skip blank pages
 
-`skip_blank: true` in a scan request (and a **Skip blank pages** switch for the feeder) drops pages that are nearly empty: fewer than 0.3% of the pixels differ clearly from the background, after ignoring a margin of 3% where scanner edges and punch holes sit. The scan reports how many pages were skipped, so a skipped page is never a silent loss.
+`skip_blank: true` in a scan request (and a **Skip blank pages** switch for the feeder) drops pages that are nearly empty: almost nothing differs clearly from the background, after ignoring a margin of 3% where scanner edges and punch holes sit. The detector errs on keeping pages, so a signature or a stamp keeps a page, while a page with only a tiny mark such as a page number may be skipped. The scan reports how many pages were skipped.
 
 ### Images as well as PDF
 
