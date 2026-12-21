@@ -31,7 +31,7 @@ Clients on older revisions still work. Over stdio the SDK bridges input requests
 
 | Tool | Changes something? | Notes |
 |---|---|---|
-| `list_devices` | no | start here; each scanner's `sources_detail` gives the resolutions, colour modes and area of the glass, the feeder and the two-sided feeder. `discover: true` also searches the network over mDNS for `timeout` seconds (1 to 10, default 3) and returns in `discovered` the printers and scanners that are not configured, each with the YAML (`config`) that adds it to the configuration file; one search runs at a time and its result is reused for 10 seconds |
+| `list_devices` | no | start here; each scanner's `sources_detail` gives the resolutions, colour modes and area of the glass, the feeder and the two-sided feeder. `discover: true` also searches the network over mDNS for `timeout` seconds (1 to 10, default 3) and returns in `discovered` the printers and scanners that are not configured, each with the YAML (`config`) that adds it to the configuration file (it starts with the `printers:` or `scanners:` key; under an existing list, only the lines from `- id:` on go in); one search runs at a time and its result is reused for 10 seconds |
 | `printer_status` | no | ink, paper, queue; interactive view. `kind` is `ipp` or `raw`; a raw printer also gives its `language` (`pcl`, `postscript`, `escpos`) and reports no state, ink or queue |
 | `print_document` | prints | exactly one source: `url`, `paperless_document_id`, `scan_id`, `text`, `file_path`, `content_base64`; `layout: "id-card"` for a two-page scan of a card |
 | `print_test_page` | prints one sheet | never asks for confirmation; `printer_status` gives the printer's `admin_url` for head cleaning |
