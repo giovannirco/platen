@@ -187,9 +187,11 @@ function printerCard(p, detail = false) {
       h('div', {}, h('div', { class: 'device-name' }, p.name), h('div', { class: 'device-model' }, p.online ? (p.make_and_model || (isRaw(p) ? t('printer.raw', { language: languageNames[p.language] ?? p.language }) : t('printer.defaultName'))) : t('printer.notReachable'))),
       h('span', { class: `pill ${pillClass}` }, p.online ? (stateText(p.state) || p.state) : t('state.offline'))),
   );
+  const kind = h('span', {}, t('devices.kind') + ' ', h('b', {}, isRaw(p) ? t('devices.kind.raw', { language: languageNames[p.language] ?? p.language }) : 'IPP'));
   const uri = detail && state.info?.ipp_uris?.[p.id];
   if (uri) card.append(h('div', { class: 'device-uri' }, h('span', { class: 'device-model' }, t('devices.ippURI')), h('code', {}, uri), copyButton(uri)));
   if (!p.online) {
+    if (detail) card.append(h('div', { class: 'device-meta' }, kind));
     card.append(h('p', { class: 'note' }, p.error || t('printer.noAnswer')));
     return card;
   }
@@ -204,7 +206,7 @@ function printerCard(p, detail = false) {
     })));
   }
   const meta = h('div', { class: 'device-meta' });
-  if (detail) meta.append(h('span', {}, t('devices.kind') + ' ', h('b', {}, isRaw(p) ? t('devices.kind.raw', { language: languageNames[p.language] ?? p.language }) : 'IPP')));
+  if (detail) meta.append(kind);
   if (p.media_labels?.length) meta.append(h('span', {}, t('printer.paper') + ' ', h('b', {}, [...new Set(p.media_labels)].slice(0, 2).join(', '))));
   if (!isRaw(p)) meta.append(h('span', {}, t('printer.queue') + ' ', h('b', {}, String(p.queued_jobs))));
   if ((p.sides || []).length > 1) meta.append(h('span', {}, h('b', {}, t('printer.twoSided'))));
