@@ -54,7 +54,7 @@ func advertisedHost(baseURL, listen, hostname string, local localFunc) (mdns.Hos
 	if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
 		ifi, nets, err := local(ip.Unmap())
 		if err != nil {
-			return host, nil, fmt.Errorf("server.base_url names %s, which is not an address of this machine; announcing the printers needs Platen on the host network: %w", ip, err)
+			return host, nil, fmt.Errorf("server.base_url names %s, which is not an address of this machine; mDNS (announcing printers, finding devices) needs Platen on the host network: %w", ip, err)
 		}
 		host.Addrs, host.Links = []netip.Addr{ip.Unmap()}, links(nets)
 		return host, ifi, nil

@@ -110,7 +110,12 @@ func newHub(configPath string, log *slog.Logger) (*hub.Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	return hub.New(cfg, log)
+	h, err := hub.New(cfg, log)
+	if err != nil {
+		return nil, err
+	}
+	h.SetBrowser(browseNetwork(cfg, localInterface))
+	return h, nil
 }
 
 func logger(w io.Writer, debug bool) *slog.Logger {
