@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/OpenPrinting/goipp v1.2.0
 	github.com/google/jsonschema-go v0.4.4
-	github.com/klippa-app/go-pdfium v1.21.6
+	github.com/klippa-app/go-pdfium v1.22.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/image v0.49.0
 	golang.org/x/text v0.45.0
