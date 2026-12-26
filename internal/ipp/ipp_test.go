@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/giovannirco/platen/internal/ipp"
@@ -122,5 +125,21 @@ func TestURIForms(t *testing.T) {
 		if _, err := ipp.New(bad, ipp.Options{}); err == nil {
 			t.Errorf("%q should be rejected", bad)
 		}
+	}
+}
+
+func TestUpgradeRequiredSuggestsIPPS(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUpgradeRequired)
+	}))
+	defer srv.Close()
+	uri := "ipp://" + strings.TrimPrefix(srv.URL, "http://") + "/ipp/print"
+	c, err := ipp.New(uri, ipp.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.PrinterAttributes(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "ipps://") {
+		t.Fatalf("error should suggest ipps://, got %v", err)
 	}
 }
