@@ -70,7 +70,7 @@ scanners:
     url: "http://localhost:8090/eSCL"
 ```
 
-The same route covers WSD-only network scanners, through the [sane-airscan](https://github.com/alexpevzner/sane-airscan) backend.
+Network scanners that speak only WSD need no AirSane: Platen drives them itself, see [WSD scanners](wsd.md).
 
 ## Print bridges
 

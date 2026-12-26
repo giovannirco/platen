@@ -1,0 +1,50 @@
+# WSD scanners
+
+Some all-in-ones scan only over **WSD** (Web Services on Devices, the WS-Scan protocol Windows uses) and not over eSCL (AirScan). Epson's L-series EcoTank printers are an example. Platen speaks WS-Scan itself, so such a scanner needs no AirSane or sane-airscan in between.
+
+WSD support is new and has not been tried on real hardware yet. If you use it, please [report](https://github.com/giovannirco/platen/issues/new?template=device-report.yml) what works and what does not.
+
+If your scanner also offers eSCL, use eSCL: it is the better-tested route. `platen check` and the Devices view show which one a scanner offers.
+
+## Configuration
+
+Give the scanner's address with the `wsd://` scheme:
+
+```yaml
+scanners:
+  - id: epson
+    name: "Epson L3270"
+    url: "wsd://192.168.1.50"
+```
+
+Platen asks that address where its scan service is (a WS-Discovery Probe sent straight to the device on UDP port 3702, then a metadata request), the first time the scanner is used, and again after the scanner could not be reached. So the scanner does not have to be on when Platen starts. Only the configured address is contacted: the port and path the device names are kept, its host name is replaced by the configured address.
+
+When that does not work (a firewall that blocks UDP 3702, a device that does not answer a Probe sent to it), give the scan service's address yourself and say it is WSD:
+
+```yaml
+scanners:
+  - id: epson
+    name: "Epson L3270"
+    url: "http://192.168.1.50:80/WSD/SCANNER"
+    protocol: wsd
+```
+
+The scan service's address appears in the device's metadata, and sane-airscan's `airscan-discover` prints it. `insecure_tls: true` accepts a self-signed certificate on an `https://` address. A `wsd://` address takes no path.
+
+## Finding it
+
+The Devices view, `GET /api/v1/devices/discover` and `list_devices` with `discover: true` also send a WS-Discovery Probe to the local network and list the scanners that answer, with a `url: "wsd://<address>"` line ready to copy. A device that also announces eSCL is listed once, as an eSCL scanner.
+
+## What works
+
+- Flatbed, document feeder and two-sided feeder, as the scanner reports them.
+- Colour and gray, every resolution the scanner lists for each source, paper sizes and custom areas.
+- Everything Platen does after a page arrives: skip blank pages, adjustments, PDF, Paperless, email, presets, copies.
+- The scanner's state (idle, processing, stopped) in the scanner status.
+
+## Limits
+
+- Pages are requested as JPEG (`jfif` or `exif`). A scanner that offers neither is refused, as with eSCL.
+- The feeder's paper sensor is not reported: WS-Scan has no equivalent of eSCL's feeder state.
+- Discovery sends the Probe over IPv4 only. The scanner itself can be configured with an IPv6 address.
+- Scanners that need the scan started from their own panel ("scan to computer") are not supported: Platen starts every scan itself.

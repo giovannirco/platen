@@ -80,6 +80,7 @@ With `ipp_server.advertise`, `internal/mdns` announces every printer as `_ipp._t
 - **Query.** One multicast query asks for PTR records of `_ipp._tcp`, `_ipps._tcp`, `_uscan._tcp`, `_uscans._tcp` and `_pdl-datastream._tcp`. Halfway through the wait (3 seconds by default, at most 10) one more asks for the SRV, TXT and A records still missing. Answers from outside the interface's networks (other than link-local addresses) and goodbyes are ignored. At most 64 services and 4 addresses per host are kept.
 - **Suggestions.** A device announced over several services (same host and name) is offered once: IPP before IPPS before port 9100, eSCL before eSCL over TLS. Each queue of a print server is offered on its own. The printer's address is `ipp(s)://<address>:<port>/<rp>`, the scanner's `http(s)://<address>:<port>/<rs>` (`rs` defaults to `eSCL`), a raw printer's `<address>:<port>` with the language guessed from the `pdl` key (PostScript, then PCL) or left as a comment. The IPv4 address is used rather than the `.local` name, which Platen does not resolve itself. TLS services get `insecure_tls: true`, since printers have self-signed certificates. Ids and names are quoted (control characters escaped) and paths checked before they go into the YAML; a device with an unusable path is left out. The snippet starts with its `printers:` or `scanners:` key, so it can be pasted into a file without one; into a file that has the list already, paste only the lines from `- id:` on, under the existing key.
 - **Hidden.** A device whose host name or address matches a configured printer (for printer services) or scanner (for scanner services), and Platen's own printers (their `adminurl` is `server.base_url`).
+- **WSD.** At the same time, a WS-Discovery Probe for devices (`wsdp:Device`) is sent to 239.255.255.250:3702 from the same interface. Only ProbeMatches that answer that Probe (`RelatesTo`), come from the interface's networks and list `ScanDeviceType` are read, at most 64, until the wait ends; nothing is fetched from the devices. A scanner is offered as `url: "wsd://<address>"` with the address the answer came from, named after an mDNS service on the same address when there is one. A device that also announces eSCL, or whose address is a configured scanner's, is not offered over WSD. If the Probe can't be sent, the mDNS results are still shown.
 - **Limits.** One search runs at a time; requests during it wait for its result, which is reused for 10 seconds.
 
 ### Raw printers
@@ -99,7 +100,7 @@ Printers that only work with a vendor's binary driver ("GDI" or host-based print
 
 ## Scanning
 
-Scanners are driven with **eSCL**, the protocol behind AirScan and Mopria Scan. It is HTTP and XML:
+Scanners are driven with **eSCL**, the protocol behind AirScan and Mopria Scan, or with [WS-Scan](#wsd-ws-scan) for scanners that only speak WSD. eSCL is HTTP and XML:
 
 1. `GET /eSCL/ScannerCapabilities`: sources, resolutions, colour modes, sizes. Each source (flatbed, feeder, two-sided feeder) has its own, and the scanner status reports them per source in `sources_detail`.
 2. `POST /eSCL/ScanJobs` with the scan settings; the answer names the job.
@@ -111,6 +112,25 @@ Three details from real hardware:
 - Platen sends no "scan intent". With one, some scanners crop the page to what they detect as the document and take several times longer.
 - A two-sided feeder delivers the front and back of each sheet in turn. Some turn the sheet over to scan the back, so the back sides arrive upside down; `rotate_back_sides: true` on the scanner turns every back side by 180°, as a page adjustment that can be reset.
 - An empty feeder does not always answer with an error. Some scanners end the job with 404 or 503; AirSane answers 200 with an empty or cut-off body. After at least one page, Platen treats any of those as the end of the feeder.
+
+### WSD (WS-Scan)
+
+A scanner with `url: "wsd://<host>"`, or `protocol: wsd` and the address of its scan service, is driven with **WS-Scan** (`internal/wsd`), the protocol Windows uses for WSD scanners. It is SOAP 1.2 over HTTP with WS-Addressing (2004/08) headers, in the namespace `http://schemas.microsoft.com/windows/2006/08/wdp/scan`. See [WSD scanners](wsd.md) for the configuration.
+
+1. **Finding the scan service.** For `wsd://<host>`, a WS-Discovery Probe goes to the host on UDP port 3702. The ProbeMatch whose `RelatesTo` is the Probe's message id, from that host, and with `ScanDeviceType` in its types gives the device's metadata address (`XAddrs`); a WS-Transfer `Get` there lists the hosted services, and the one of type `ScannerServiceType` is the scan service. Platen keeps the port and path of both addresses and puts the configured host in them, so it never contacts another machine. This runs when the scanner is first used and again after it could not be reached.
+2. **Capabilities.** `GetScannerElements` for `ScannerDescription` (the name) and `ScannerConfiguration`: the platen, the feeder front and back, and for each its resolutions (the values listed both as widths and as heights), colour modes and maximum size. Sizes are in 1/1000 inch and converted to the 1/300 inch eSCL uses. Formats `jfif` and `exif` count as JPEG. A feeder that reports `ADFSupportsDuplex` or an `ADFBack` scans both sides; without `ADFBack` the back is taken to be like the front. A maximum width larger than the height is swapped, as some Kyocera devices report them.
+3. **Status.** `GetScannerElements` for `ScannerStatus`: `ScannerState` is `Idle`, `Processing` or `Stopped`.
+4. **Scan.** `CreateScanJobRequest` with a scan ticket: format `jfif` (or `exif`), `ImagesToTransfer` 1 for the platen and 0 (until the feeder is empty) for the feeder, input source `Platen`, `ADF` or `ADFDuplex`, and per side the colour processing, resolution and scan region in 1/1000 inch. The answer carries a `JobId` and a `JobToken`.
+5. **Pages.** Each `RetrieveImageRequest` (with the job id and token) answers a MTOM/XOP `multipart/related` message: the SOAP envelope, then the picture. Platen reads the envelope (at most 4 MiB) and hands on the picture as it arrives. The fault `ClientErrorNoImagesAvailable`, or `ClientErrorJobIdNotFound` for a feeder job, ends the job.
+6. **End.** A job that ends before its last page (an error, a flatbed job after its page) is cancelled with `CancelJobRequest`.
+
+Details from sane-airscan, which drives many WSD devices:
+
+- Faults are read whatever the HTTP status, since some devices send them with 200. The fault's subcode (`Code/Subcode/Value`, without its prefix) names it.
+- `ServerErrorNotAcceptingJobs` means the scanner is busy (or, on some, that the feeder is empty); Platen tries again for 10 seconds, as eSCL does after a 503, and then reports the scanner busy.
+- The job description carries `JobInformation`, without which some Canon devices refuse the job, and requests send `User-Agent: WSDAPI`.
+
+Every answer is bounded: 4 MiB for SOAP messages, 512 MiB for a page (as for eSCL), 16 KiB for a discovery datagram. Requests time out like eSCL's.
 
 With `skip_blank`, each page is checked as it arrives (`internal/blankpage`). A margin of 3% on every side is ignored, where scanner edges, the lid's shadow and punch holes sit. The rest is reduced to a grid of at most 512 cells along the long side, each keeping its darkest and lightest value so thin strokes survive, and the paper colour is the median cell. A page on which fewer than 0.05% of the cells differ clearly from the paper is left out, and the scan counts it in `skipped_blank`. The threshold is low on purpose, because a skipped page is lost while a kept blank page costs nothing: a signature, a stamp, or a few lines in pencil or yellow ink keep the page. A page whose only mark is tiny, such as a lone page number, may still be skipped. A skipped page still counts as a front or a back side for `rotate_back_sides`. If every page is blank, the scan fails rather than producing an empty document.
 
@@ -145,6 +165,7 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/packbits` | PackBits run-length coding (PCL and PostScript) |
 | `internal/render` | PDF pages, pictures and text to page images |
 | `internal/escl` | eSCL client |
+| `internal/wsd` | WS-Scan client and WS-Discovery probe |
 | `internal/pdfw` | PDF writer for JPEG pages |
 | `internal/imageadjust` | crop, trim, deskew, rotation, auto levels, brightness and contrast of scanned pages |
 | `internal/paperless` | Paperless-ngx client |
@@ -155,6 +176,6 @@ Platen uses the REST API: upload (`/api/documents/post_document/`), follow the i
 | `internal/mdns` | Multicast DNS codec, responder and browser |
 | `internal/web` | the browser interface (plain HTML, CSS and JavaScript, embedded) |
 | `internal/mcpserver` | the MCP server and its in-chat views |
-| `internal/testutil` | fake IPP and raw printers, scanner and Paperless for tests |
+| `internal/testutil` | fake IPP and raw printers, eSCL and WSD scanners and Paperless for tests |
 
 The web interface, the API, the MCP server and the IPP server are thin layers over `internal/hub`, so all three behave the same.
