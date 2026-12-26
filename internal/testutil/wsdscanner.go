@@ -91,6 +91,15 @@ func NewWSDScanner(t *testing.T) *WSDScanner {
 	return s
 }
 
+// NewTLSWSDScanner starts a fake WSD scanner that serves HTTPS with a
+// self-signed certificate.
+func NewTLSWSDScanner(t *testing.T) *WSDScanner {
+	s := &WSDScanner{Host: "epson-wsd.invalid", jobs: map[string]*wsdJob{}}
+	s.Server = httptest.NewTLSServer(http.HandlerFunc(s.serve))
+	t.Cleanup(s.Close)
+	return s
+}
+
 // Endpoint is the address of the scan service.
 func (s *WSDScanner) Endpoint() string { return s.URL + "/WSD/SCANNER" }
 
