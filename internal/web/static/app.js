@@ -282,7 +282,7 @@ function renderHome() {
 
 // ---- devices -----------------------------------------------------------------
 
-const serviceNames = { '_ipp._tcp': 'IPP', '_ipps._tcp': 'IPPS', '_uscan._tcp': 'eSCL', '_uscans._tcp': 'eSCL (TLS)' };
+const serviceNames = { '_ipp._tcp': 'IPP', '_ipps._tcp': 'IPPS', '_uscan._tcp': 'eSCL', '_uscans._tcp': 'eSCL (TLS)', wsd: 'WSD' };
 
 function foundCard(d) {
   return h('article', { class: 'card device' },

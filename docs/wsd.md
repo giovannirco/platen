@@ -4,7 +4,7 @@ Some all-in-ones scan only over **WSD** (Web Services on Devices, the WS-Scan pr
 
 WSD support is new and has not been tried on real hardware yet. If you use it, please [report](https://github.com/giovannirco/platen/issues/new?template=device-report.yml) what works and what does not.
 
-If your scanner also offers eSCL, use eSCL: it is the better-tested route. `platen check` and the Devices view show which one a scanner offers.
+If your scanner also offers eSCL, use eSCL: it is the better-tested route. The Devices view says which protocol each scanner it finds on the network was found by.
 
 ## Configuration
 

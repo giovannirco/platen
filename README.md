@@ -10,7 +10,7 @@ Platen is a small server that sits next to a network printer and scanner and giv
 
 It can also show up on the network as a driverless printer, so computers and phones print through it from their own print dialog, and file what you scan in [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), and print documents from it.
 
-It is one static binary. It needs no CUPS, no SANE, no Ghostscript and no drivers: it speaks the printer's and scanner's own network protocols (IPP and eSCL) and renders PDFs itself.
+It is one static binary. It needs no CUPS, no SANE, no Ghostscript and no drivers: it speaks the printer's and scanner's own network protocols (IPP, and eSCL or WSD) and renders PDFs itself.
 
 ![The home page: ink levels, scanner and Paperless status](docs/img/home.png)
 
@@ -48,11 +48,12 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 - **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
 - **Guard rails**: a job above a sheet threshold needs a confirmation; hard limits on sheets and copies; a dry run that reports pages and sheets without printing.
 - **Alerts**: a webhook (ntfy, Home Assistant, ...) when ink runs low or is refilled, when a printer jams, runs out of paper or opens a cover, and when it goes offline. See [Alerts](docs/deployment.md#alerts).
-- **Devices view and discovery**: one page lists every configured printer and scanner with its state, ink, paper, queue, test page and maintenance link, and the IPP address clients add it by. Below it, the printers and scanners found on the network over mDNS that are not configured yet, each with the YAML that adds it, ready to copy into `platen.yaml`. Also `GET /api/v1/devices/discover` and `list_devices` with `discover: true`.
+- **Devices view and discovery**: one page lists every configured printer and scanner with its state, ink, paper, queue, test page and maintenance link, and the IPP address clients add it by. Below it, the printers and scanners found on the network over mDNS (and WSD scanners, over WS-Discovery) that are not configured yet, each with the YAML that adds it, ready to copy into `platen.yaml`. Also `GET /api/v1/devices/discover` and `list_devices` with `discover: true`.
 - **Platen as a printer** (`ipp_server`): every configured printer is also offered as an IPP Everywhere / AirPrint / Mopria printer, announced over mDNS (Bonjour). Jobs from print dialogs go through the same pipeline, limits and history. See [Use it as a printer](#use-it-as-a-printer).
 
 **Scan**
 
+- eSCL (AirScan) scanners, and WSD scanners that don't speak eSCL, such as Epson's EcoTank L-series, without AirSane or SANE (new, not yet tried on real hardware; see [WSD scanners](docs/wsd.md)).
 - Flatbed and document feeder (two-sided when the feeder can), colour or gray, every resolution the scanner reports for the glass and for the feeder, common paper sizes or a custom area.
 - Skip blank pages in feeder scans, such as the empty backs of one-sided sheets scanned two-sided; the scan says how many were left out.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
@@ -80,7 +81,7 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 
 ### 1. Find your devices
 
-You need the printer's IPP address and the scanner's eSCL address. For a multifunction printer both are usually on its IP address:
+You need the printer's IPP address and the scanner's eSCL address (or `wsd://<scanner-ip>` for a scanner that only speaks [WSD](docs/wsd.md)). For a multifunction printer both are usually on its IP address:
 
 ```
 ipp://<printer-ip>/ipp/print       # printing
@@ -308,12 +309,12 @@ curl -X POST -H "Authorization: Bearer $PLATEN_TOKEN" http://platen.lan:8080/api
 
 ```
  browser ─┐                        ┌─ IPP ──────────► printer (PDF, JPEG or PWG Raster)
- scripts ─┼─► Platen (one binary) ─┼─ eSCL ─────────► scanner (JPEG pages)
+ scripts ─┼─► Platen (one binary) ─┼─ eSCL or WSD ──► scanner (JPEG pages)
  agents  ─┘   web · REST · MCP     └─ REST ─────────► Paperless-ngx
 ```
 
 - **Printing** uses IPP, the protocol behind AirPrint, Mopria and IPP Everywhere. Platen asks the printer what it accepts. A PDF goes to a PDF-capable printer untouched. For a raster-only printer, pages are rendered by PDFium (compiled to WebAssembly and run in-process by [wazero](https://github.com/tetratelabs/wazero), so there is no C dependency) and streamed as PWG Raster, one page at a time.
-- **Scanning** uses eSCL, the protocol behind AirScan and Mopria Scan: plain HTTP and XML.
+- **Scanning** uses eSCL, the protocol behind AirScan and Mopria Scan: plain HTTP and XML. Scanners that only speak WSD are driven with WS-Scan, SOAP over HTTP.
 - **Paperless** is reached through its REST API.
 - **Storage** is a directory of plain files: scans and a JSON print history.
 
@@ -339,7 +340,7 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 
 ## Tested with
 
-Platen should work with any printer that supports IPP with PDF, JPEG or PWG Raster, and any eSCL scanner. The devices people have checked, and what they found, are in **[SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md)**. Used Platen with a device that isn't there? Please [add it](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), whether it worked or not.
+Platen should work with any printer that supports IPP with PDF, JPEG or PWG Raster, and any eSCL scanner; WSD scanner support is new. The devices people have checked, and what they found, are in **[SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md)**. Used Platen with a device that isn't there? Please [add it](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), whether it worked or not.
 
 Known limits:
 
@@ -362,7 +363,7 @@ Platen is written with AI assistance (Claude), and reviewed and directed by its 
 ## Development
 
 ```sh
-go test ./...        # runs against fake devices: an IPP printer, an eSCL scanner and a Paperless instance
+go test ./...        # runs against fake devices: an IPP printer, eSCL and WSD scanners and a Paperless instance
 go run ./cmd/platen serve -config platen.yaml -debug
 ```
 

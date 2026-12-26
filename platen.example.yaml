@@ -73,6 +73,13 @@ scanners:
     # Turn the back sides of two-sided feeder scans by 180°, for feeders
     # that deliver them upside down.
     # rotate_back_sides: true
+  # A WSD scanner (WS-Scan), for all-in-ones without eSCL such as Epson's
+  # EcoTank L-series. Platen finds its scan service at this address. If the
+  # scanner does not answer that, give the service itself, for example
+  # url: "http://192.0.2.21:80/WSD/SCANNER" with protocol: wsd.
+  # - id: epson
+  #   name: "Epson L3270"
+  #   url: "wsd://192.0.2.21"
 
 # Optional: file scans in Paperless-ngx and print documents from it.
 paperless:

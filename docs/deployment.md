@@ -218,7 +218,9 @@ With `ipp_server.enabled`, clients print to `ipp://<platen-host>:<port>/ipp/prin
 - The same network segment as the clients: mDNS does not cross routers or VLANs unless a reflector (such as avahi's `enable-reflector` or a router's mDNS gateway) repeats it.
 - `server.base_url` naming this machine by an address or a `.local` name, or the machine's interface toward the clients being the one multicast leaves through. Platen announces on one interface.
 
-**Discovery** (the Devices view, `GET /api/v1/devices/discover`, `list_devices` with `discover: true`) sends mDNS queries and listens for the answers, so it needs the same host networking, firewall and network segment as advertising, whether or not `ipp_server.advertise` is on. In a container on its own network it finds nothing or fails.
+**Discovery** (the Devices view, `GET /api/v1/devices/discover`, `list_devices` with `discover: true`) sends mDNS queries and listens for the answers, so it needs the same host networking, firewall and network segment as advertising, whether or not `ipp_server.advertise` is on. In a container on its own network it finds nothing or fails. It also sends a WS-Discovery Probe to 239.255.255.250 on UDP 3702 and reads the answers that come back to it, to find [WSD scanners](wsd.md).
+
+**WSD scanners** configured as `wsd://<address>` need no multicast: Platen sends its Probe straight to the scanner on UDP 3702 and gets the answer back on the same socket, so this works from a container on its own network too, as long as UDP to port 3702 of the scanner is not blocked.
 
 Platen's responder shares UDP 5353 with the system's own responder. Beside mDNSResponder on macOS this was checked; beside avahi on Linux it should work the same way (both bind the port for sharing) but has not been checked yet.
 

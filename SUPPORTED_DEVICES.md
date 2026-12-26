@@ -2,6 +2,8 @@
 
 Printers, scanners and software that people have used with Platen, and what they checked. Platen should work with any printer that speaks IPP with PDF, JPEG or PWG Raster and any eSCL (AirScan) scanner, but every device has its quirks, and this list is how the next person finds out before buying or installing.
 
+WSD (WS-Scan) scanner support is new and has not been tried on real hardware yet: it was built against a fake scanner modelled on what sane-airscan handles. An Epson L3270 owner from [#28](https://github.com/giovannirco/platen/issues/28) is going to try it; reports from other WSD-only scanners are very welcome. See [docs/wsd.md](docs/wsd.md).
+
 **Add yours.** Open a [device report](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), or edit this file in a pull request. Reports of what does *not* work are just as useful.
 
 ## Printers and all-in-ones
@@ -31,7 +33,7 @@ Printers, scanners and software that people have used with Platen, and what they
 
 ## How to fill a row
 
-- **Connection**: network (IPP, eSCL), USB through ipp-usb or AirSane, or a raw printer (`/dev/usb/lp0` or port 9100, with its language).
+- **Connection**: network (IPP, eSCL, WSD), USB through ipp-usb or AirSane, or a raw printer (`/dev/usb/lp0` or port 9100, with its language).
 - **Platen**: the version you used.
 - **Print / Scan**: ✅ works, ⚠️ works with a workaround (say which in Notes), ❌ does not work, — not tried.
 - **Notes**: anything the next person should know: settings you needed, what the device reports wrongly, what you could not check.
