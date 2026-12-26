@@ -75,7 +75,7 @@ func toPrinterOut(p hub.PrinterStatus) printerOut {
 }
 
 type devicesIn struct {
-	Discover bool `json:"discover,omitempty" jsonschema:"also search the local network over mDNS for printers and scanners that are not configured yet; takes a few seconds"`
+	Discover bool `json:"discover,omitempty" jsonschema:"also search the local network over mDNS and WS-Discovery for printers and scanners that are not configured yet; takes a few seconds"`
 	Timeout  int  `json:"timeout,omitempty" jsonschema:"seconds to listen when discover is set, 1 to 10 (default 3)"`
 }
 
