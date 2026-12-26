@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"sort"
@@ -22,6 +23,7 @@ import (
 	"github.com/giovannirco/platen/internal/paperless"
 	"github.com/giovannirco/platen/internal/render"
 	"github.com/giovannirco/platen/internal/store"
+	"github.com/giovannirco/platen/internal/wsd"
 )
 
 // Errors that callers are expected to tell apart.
@@ -85,9 +87,52 @@ type printerDev struct {
 	failedAt time.Time
 }
 
+// scanClient is what the hub needs of a scanner, over eSCL or WS-Scan.
+type scanClient interface {
+	Capabilities(ctx context.Context) (*escl.Capabilities, error)
+	Status(ctx context.Context) (*escl.Status, error)
+	Start(ctx context.Context, s escl.Settings) (scanJob, error)
+}
+
+// scanJob is a scan in progress on a scanClient.
+type scanJob interface {
+	NextDocument(ctx context.Context) (io.ReadCloser, string, error)
+	Close(ctx context.Context)
+}
+
+type esclScanner struct{ *escl.Client }
+
+func (c esclScanner) Start(ctx context.Context, s escl.Settings) (scanJob, error) {
+	job, err := c.Client.Start(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return job, nil
+}
+
+type wsdScanner struct{ *wsd.Client }
+
+func (c wsdScanner) Start(ctx context.Context, s escl.Settings) (scanJob, error) {
+	job, err := c.Client.Start(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return job, nil
+}
+
+// newScanClient returns the client for a scanner's protocol.
+func newScanClient(s config.Scanner) (scanClient, error) {
+	if s.Protocol == config.ProtocolWSD {
+		c, err := wsd.New(s.URL, wsd.Options{InsecureTLS: s.InsecureTLS})
+		return wsdScanner{c}, err
+	}
+	c, err := escl.New(s.URL, escl.Options{InsecureTLS: s.InsecureTLS})
+	return esclScanner{c}, err
+}
+
 type scannerDev struct {
 	cfg    config.Scanner
-	client *escl.Client
+	client scanClient
 	// busy is held while a scan job runs; scanning says so without blocking.
 	busy     sync.Mutex
 	scanning atomic.Bool
@@ -132,7 +177,7 @@ func New(cfg *config.Config, log *slog.Logger) (*Hub, error) {
 		h.printers[p.ID] = &printerDev{cfg: p, client: client}
 	}
 	for _, s := range cfg.Scanners {
-		client, err := escl.New(s.URL, escl.Options{InsecureTLS: s.InsecureTLS})
+		client, err := newScanClient(s)
 		if err != nil {
 			return nil, fmt.Errorf("scanner %s: %w", s.ID, err)
 		}
