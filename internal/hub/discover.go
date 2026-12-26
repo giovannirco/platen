@@ -15,6 +15,7 @@ import (
 
 	"github.com/giovannirco/platen/internal/config"
 	"github.com/giovannirco/platen/internal/mdns"
+	"github.com/giovannirco/platen/internal/wsd"
 )
 
 // How long a discovery listens for answers, and how long its result is reused.
@@ -28,6 +29,10 @@ const (
 // over mDNS, listening for wait.
 type BrowseFunc func(ctx context.Context, wait time.Duration) ([]mdns.Found, error)
 
+// ProbeFunc asks the network which scanners answer a WS-Discovery Probe,
+// listening for wait.
+type ProbeFunc func(ctx context.Context, wait time.Duration) ([]wsd.Found, error)
+
 // DiscoveredDevice is a printer or scanner announced on the network that is
 // not configured yet, with the configuration that adds it.
 type DiscoveredDevice struct {
@@ -36,7 +41,8 @@ type DiscoveredDevice struct {
 	Name string `json:"name"`
 	// Model is the make and model the device announces, when it does.
 	Model string `json:"model,omitempty"`
-	// Service is the mDNS service type it was found by, such as _ipp._tcp.
+	// Service is the mDNS service type it was found by, such as _ipp._tcp,
+	// or wsd for a scanner that answered a WS-Discovery Probe.
 	Service   string   `json:"service"`
 	Host      string   `json:"host"`
 	Addresses []string `json:"addresses"`
@@ -46,10 +52,12 @@ type DiscoveredDevice struct {
 }
 
 type discovery struct {
-	mu     sync.Mutex
-	browse BrowseFunc
-	found  []mdns.Found
-	at     time.Time
+	mu       sync.Mutex
+	browse   BrowseFunc
+	probe    ProbeFunc
+	found    []mdns.Found
+	wsdFound []wsd.Found
+	at       time.Time
 }
 
 // SetBrowser lets Discover look for devices with browse.
@@ -57,6 +65,14 @@ func (h *Hub) SetBrowser(browse BrowseFunc) {
 	h.discovery.mu.Lock()
 	defer h.discovery.mu.Unlock()
 	h.discovery.browse = browse
+}
+
+// SetProber lets Discover also look for WSD scanners with probe, while it
+// browses.
+func (h *Hub) SetProber(probe ProbeFunc) {
+	h.discovery.mu.Lock()
+	defer h.discovery.mu.Unlock()
+	h.discovery.probe = probe
 }
 
 // Discover lists the printers and scanners announced on the network that are
@@ -76,13 +92,26 @@ func (h *Hub) Discover(ctx context.Context, wait time.Duration) ([]DiscoveredDev
 		return nil, fmt.Errorf("%w: finding devices on the network needs the platen serve or platen mcp command", ErrUnsupported)
 	}
 	if d.at.IsZero() || time.Since(d.at) > discoverCacheFor {
+		var wsdFound []wsd.Found
+		var wg sync.WaitGroup
+		if d.probe != nil {
+			wg.Go(func() {
+				found, err := d.probe(ctx, wait)
+				if err != nil {
+					h.log.Warn("could not look for WSD scanners", "err", err)
+					return
+				}
+				wsdFound = found
+			})
+		}
 		found, err := d.browse(ctx, wait)
+		wg.Wait()
 		if err != nil {
 			return nil, fmt.Errorf("find devices on the network: %w", err)
 		}
-		d.found, d.at = found, time.Now()
+		d.found, d.wsdFound, d.at = found, wsdFound, time.Now()
 	}
-	return suggest(h.cfg, d.found), nil
+	return suggest(h.cfg, d.found, d.wsdFound), nil
 }
 
 // servicePreference orders the services a device may offer for one kind: the
@@ -101,8 +130,9 @@ var (
 )
 
 // suggest turns what was found into devices to add: a device announced over
-// several services is offered once, leaving out what is configured or Platen itself.
-func suggest(cfg *config.Config, found []mdns.Found) []DiscoveredDevice {
+// several services is offered once, leaving out what is configured or Platen
+// itself. A WSD scanner is offered only when its address has no eSCL scanner.
+func suggest(cfg *config.Config, found []mdns.Found, wsdFound []wsd.Found) []DiscoveredDevice {
 	best := map[string]mdns.Found{}
 	var order []string
 	for _, f := range found {
@@ -143,6 +173,47 @@ func suggest(cfg *config.Config, found []mdns.Found) []DiscoveredDevice {
 		if d, ok := suggestion(f, taken); ok {
 			out = append(out, d)
 		}
+	}
+	out = append(out, wsdSuggestions(cfg, found, wsdFound, taken)...)
+	slices.SortStableFunc(out, func(a, b DiscoveredDevice) int {
+		if a.Kind != b.Kind {
+			return strings.Compare(a.Kind, b.Kind)
+		}
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return out
+}
+
+// wsdSuggestions offers the WSD scanners that are not configured and have no
+// eSCL service, each at the address its answer came from and named after an
+// mDNS service on that address when there is one.
+func wsdSuggestions(cfg *config.Config, found []mdns.Found, wsdFound []wsd.Found, taken map[string]bool) []DiscoveredDevice {
+	var out []DiscoveredDevice
+	seen := map[netip.Addr]bool{}
+	for _, w := range wsdFound {
+		addr := w.Addr.Unmap()
+		if seen[addr] || addr.Zone() != "" || addr.IsLinkLocalUnicast() || configured(cfg, "scanner", mdns.Found{Addrs: []netip.Addr{addr}}) {
+			continue
+		}
+		seen[addr] = true
+		if slices.ContainsFunc(found, func(f mdns.Found) bool {
+			return servicePreference[f.Type].kind == "scanner" && slices.Contains(f.Addrs, addr)
+		}) {
+			continue
+		}
+		d := DiscoveredDevice{Kind: "scanner", Name: "WSD scanner " + addr.String(), Service: "wsd", Host: addr.String(), Addresses: []string{addr.String()}, Port: wsd.Port}
+		if i := slices.IndexFunc(found, func(f mdns.Found) bool { return slices.Contains(f.Addrs, addr) }); i >= 0 {
+			d.Name = found[i].Instance
+			if model := found[i].Text["ty"]; len(model) <= 128 {
+				d.Model = model
+			}
+		}
+		host := addr.String()
+		if addr.Is6() {
+			host = "[" + host + "]"
+		}
+		d.Config = snippet("scanner", d.Name, taken, []string{"url: " + yamlString("wsd://"+host)})
+		out = append(out, d)
 	}
 	return out
 }
@@ -242,13 +313,19 @@ func suggestion(f mdns.Found, taken map[string]bool) (DiscoveredDevice, bool) {
 	for _, a := range f.Addrs {
 		d.Addresses = append(d.Addresses, a.String())
 	}
+	d.Config = snippet(kind, f.Instance, taken, lines)
+	return d, true
+}
+
+// snippet is the configuration that adds a device of kind named name, with
+// the given lines after its id and name.
+func snippet(kind, name string, taken map[string]bool, lines []string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%ss:\n  - id: %s\n    name: %s\n", kind, yamlString(uniqueID(kind, f.Instance, taken)), yamlString(f.Instance))
+	fmt.Fprintf(&b, "%ss:\n  - id: %s\n    name: %s\n", kind, yamlString(uniqueID(kind, name, taken)), yamlString(name))
 	for _, l := range lines {
 		b.WriteString("    " + l + "\n")
 	}
-	d.Config = b.String()
-	return d, true
+	return b.String()
 }
 
 // yamlString quotes s as a YAML double-quoted scalar. JSON quoting is valid

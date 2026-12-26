@@ -45,3 +45,25 @@ func TestBrowseNetworkNeedsTheInterfaceOfBaseURL(t *testing.T) {
 		t.Fatalf("browsing from an address this machine does not have: %v", err)
 	}
 }
+
+func TestProbeNetworkNeedsTheInterfaceOfBaseURL(t *testing.T) {
+	cfg := &config.Config{Server: config.Server{BaseURL: "http://10.9.9.9:8080", Listen: ":8080"}}
+	local := func(want netip.Addr) (*net.Interface, []netip.Prefix, error) {
+		return nil, nil, errors.New("no network interface has the address " + want.String())
+	}
+	_, err := probeNetwork(cfg, local)(context.Background(), time.Second)
+	if err == nil || !strings.Contains(err.Error(), "10.9.9.9") {
+		t.Fatalf("probing from an address this machine does not have: %v", err)
+	}
+}
+
+func TestProbeNetworkNeedsAnIPv4Address(t *testing.T) {
+	cfg := &config.Config{Server: config.Server{BaseURL: "http://[fd00::5]:8080", Listen: ":8080"}}
+	local := func(netip.Addr) (*net.Interface, []netip.Prefix, error) {
+		return &net.Interface{Name: "lo0"}, []netip.Prefix{netip.MustParsePrefix("fd00::5/64")}, nil
+	}
+	_, err := probeNetwork(cfg, local)(context.Background(), time.Second)
+	if err == nil || !strings.Contains(err.Error(), "IPv4") {
+		t.Fatalf("probing without an IPv4 address: %v", err)
+	}
+}
