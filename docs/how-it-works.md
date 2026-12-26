@@ -130,7 +130,7 @@ Details from sane-airscan, which drives many WSD devices:
 - `ServerErrorNotAcceptingJobs` means the scanner is busy (or, on some, that the feeder is empty); Platen tries again for 10 seconds, as eSCL does after a 503, and then reports the scanner busy.
 - The job description carries `JobInformation`, without which some Canon devices refuse the job, and requests send `User-Agent: WSDAPI`.
 
-Every answer is bounded: 4 MiB for SOAP messages, 512 MiB for a page (as for eSCL), 16 KiB for a discovery datagram. Requests time out like eSCL's.
+Every answer is bounded: 4 MiB for SOAP messages, 512 MiB for a page (as for eSCL), 8 KiB for a discovery datagram. Requests time out like eSCL's.
 
 With `skip_blank`, each page is checked as it arrives (`internal/blankpage`). A margin of 3% on every side is ignored, where scanner edges, the lid's shadow and punch holes sit. The rest is reduced to a grid of at most 512 cells along the long side, each keeping its darkest and lightest value so thin strokes survive, and the paper colour is the median cell. A page on which fewer than 0.05% of the cells differ clearly from the paper is left out, and the scan counts it in `skipped_blank`. The threshold is low on purpose, because a skipped page is lost while a kept blank page costs nothing: a signature, a stamp, or a few lines in pencil or yellow ink keep the page. A page whose only mark is tiny, such as a lone page number, may still be skipped. A skipped page still counts as a front or a back side for `rotate_back_sides`. If every page is blank, the scan fails rather than producing an empty document.
 

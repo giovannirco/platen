@@ -17,11 +17,12 @@ import (
 
 // Job is a scan in progress.
 type Job struct {
-	c      *Client
-	id     string
-	token  string
-	platen bool
-	done   bool
+	c        *Client
+	endpoint string
+	id       string
+	token    string
+	platen   bool
+	done     bool
 }
 
 // ticket is the CreateScanJobRequest body for the settings. Sizes are in 1/1000 inch.
@@ -83,6 +84,10 @@ func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 		width, height = in.MaxWidth, in.MaxHeight
 	}
 	body := ticket(s, format, source, images, toThousandths(width), toThousandths(height))
+	endpoint, err := c.scanEndpoint(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("start scan: %w", err)
+	}
 	// A scanner that just finished a job may refuse the next for a moment.
 	for attempt := 0; ; attempt++ {
 		raw, err := c.call(ctx, "CreateScanJob", body)
@@ -112,7 +117,7 @@ func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 		if x.ID == "" || x.Token == "" {
 			return nil, errors.New("start scan: the scanner returned no job id or token")
 		}
-		return &Job{c: c, id: x.ID, token: x.Token, platen: source == "Platen"}, nil
+		return &Job{c: c, endpoint: endpoint, id: x.ID, token: x.Token, platen: source == "Platen"}, nil
 	}
 }
 
@@ -132,8 +137,9 @@ func (j *Job) NextDocument(ctx context.Context) (body io.ReadCloser, contentType
 	}
 	req := "<sca:RetrieveImageRequest><sca:DocumentDescription><sca:DocumentName>IMAGE000.JPG</sca:DocumentName></sca:DocumentDescription>" +
 		"<sca:JobId>" + escape(j.id) + "</sca:JobId><sca:JobToken>" + escape(j.token) + "</sca:JobToken></sca:RetrieveImageRequest>"
-	resp, err := j.c.post(ctx, j.c.endpoint, j.c.endpoint, nsScan+"/RetrieveImage", req)
+	resp, err := j.c.post(ctx, j.endpoint, j.endpoint, nsScan+"/RetrieveImage", req)
 	if err != nil {
+		j.c.forget(j.endpoint)
 		return nil, "", fmt.Errorf("fetch scanned page: %w", err)
 	}
 	mediaType, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))

@@ -17,7 +17,9 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/giovannirco/platen/internal/escl"
@@ -36,8 +38,14 @@ const maxSOAP = 4 << 20
 
 // Client talks to one scanner.
 type Client struct {
+	http *http.Client
+	// host and discoveryPort are set for a wsd:// address, whose scan service
+	// is looked up when it is first needed.
+	host          string
+	discoveryPort int
+
+	mu       sync.Mutex
 	endpoint string
-	http     *http.Client
 }
 
 // Options tune a Client.
@@ -46,14 +54,34 @@ type Options struct {
 	HTTPClient  *http.Client
 }
 
-// New returns a client for the WS-Scan service at endpoint, such as
-// http://192.168.1.50:80/WSD/SCANNER.
-func New(endpoint string, opts Options) (*Client, error) {
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, fmt.Errorf("scanner url %q is not a WSD address", endpoint)
+// New returns a client for the WS-Scan service at rawURL: the address of the
+// service, such as http://192.168.1.50:80/WSD/SCANNER, or wsd://host[:port],
+// whose service is found with a WS-Discovery Probe sent to host (port 3702
+// by default) when it is first needed.
+func New(rawURL string, opts Options) (*Client, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Hostname() == "" {
+		return nil, fmt.Errorf("scanner url %q is not a WSD address", rawURL)
 	}
-	c := &Client{endpoint: endpoint, http: opts.HTTPClient}
+	c := &Client{http: opts.HTTPClient}
+	switch u.Scheme {
+	case "wsd":
+		if u.User != nil || strings.TrimPrefix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("scanner url %q: a wsd:// address is only a host; give the scan service as http://host:port/path with protocol: wsd", rawURL)
+		}
+		c.host, c.discoveryPort = u.Hostname(), Port
+		if p := u.Port(); p != "" {
+			n, err := strconv.Atoi(p)
+			if err != nil || n < 1 || n > 65535 {
+				return nil, fmt.Errorf("scanner url %q: the port must be a number from 1 to 65535", rawURL)
+			}
+			c.discoveryPort = n
+		}
+	case "http", "https":
+		c.endpoint = rawURL
+	default:
+		return nil, fmt.Errorf("scanner url %q is not a WSD address", rawURL)
+	}
 	if c.http == nil {
 		c.http = &http.Client{Transport: &http.Transport{
 			TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
@@ -64,6 +92,35 @@ func New(endpoint string, opts Options) (*Client, error) {
 		}}
 	}
 	return c, nil
+}
+
+// scanEndpoint returns the address of the scan service, looking it up first
+// for a wsd:// address.
+func (c *Client) scanEndpoint(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.endpoint != "" {
+		return c.endpoint, nil
+	}
+	endpoint, err := c.resolve(ctx)
+	if err != nil {
+		return "", err
+	}
+	c.endpoint = endpoint
+	return endpoint, nil
+}
+
+// forget drops the scan service found for a wsd:// address after it could not
+// be reached, so the next request looks for it again.
+func (c *Client) forget(endpoint string) {
+	if c.host == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.endpoint == endpoint {
+		c.endpoint = ""
+	}
 }
 
 // messageID returns a new urn:uuid message id.
@@ -105,8 +162,13 @@ func (c *Client) post(ctx context.Context, endpoint, to, action, body string) (*
 // call sends a WS-Scan request and reads the answer, which is a fault or
 // what the action returns.
 func (c *Client) call(ctx context.Context, action, body string) ([]byte, error) {
-	resp, err := c.post(ctx, c.endpoint, c.endpoint, nsScan+"/"+action, body)
+	endpoint, err := c.scanEndpoint(ctx)
 	if err != nil {
+		return nil, err
+	}
+	resp, err := c.post(ctx, endpoint, endpoint, nsScan+"/"+action, body)
+	if err != nil {
+		c.forget(endpoint)
 		return nil, err
 	}
 	defer resp.Body.Close()

@@ -49,10 +49,24 @@ type WSDScanner struct {
 	// Exif makes the scanner offer JPEG as exif only, not jfif.
 	Exif bool
 	// State is the ScannerState reported; empty is Idle.
-	State string
-	// Silent makes the discovery responder ignore probes, as a scanner that is
-	// switched off.
-	Silent bool
+	State  string
+	silent bool
+	probes int
+}
+
+// SetSilent makes the discovery responder ignore probes, as a scanner that is
+// switched off, or answer them again.
+func (s *WSDScanner) SetSilent(silent bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.silent = silent
+}
+
+// Probes counts the probes the discovery responder received.
+func (s *WSDScanner) Probes() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.probes
 }
 
 type wsdJob struct {
@@ -79,7 +93,7 @@ func (s *WSDScanner) port() string {
 
 // ListenDiscovery starts a WS-Discovery responder on a loopback UDP port and
 // returns its address. It answers a Probe with a ProbeMatch for the device,
-// unless Silent is set.
+// unless it was made silent.
 func (s *WSDScanner) ListenDiscovery(t *testing.T) *net.UDPAddr {
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -93,11 +107,15 @@ func (s *WSDScanner) ListenDiscovery(t *testing.T) *net.UDPAddr {
 			if err != nil {
 				return
 			}
-			s.mu.Lock()
-			silent := s.Silent
-			s.mu.Unlock()
 			msg := buf[:n]
-			if silent || !bytes.Contains(msg, []byte("/discovery/Probe<")) {
+			if !bytes.Contains(msg, []byte("/discovery/Probe<")) {
+				continue
+			}
+			s.mu.Lock()
+			s.probes++
+			silent := s.silent
+			s.mu.Unlock()
+			if silent {
 				continue
 			}
 			_, _ = conn.WriteTo([]byte(s.ProbeMatch(text(msg, reMessageID))), from)
