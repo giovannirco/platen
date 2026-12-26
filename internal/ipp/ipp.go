@@ -143,6 +143,9 @@ func (c *Client) do(ctx context.Context, name string, msg *goipp.Message, doc io
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode == http.StatusUpgradeRequired && strings.HasPrefix(c.printerURI, "ipp://") {
+			return nil, fmt.Errorf("%s: HTTP %s: the printer only accepts encrypted connections, use %s (with insecure_tls for a self-signed certificate)", name, resp.Status, "ipps://"+strings.TrimPrefix(c.printerURI, "ipp://"))
+		}
 		return nil, fmt.Errorf("%s: HTTP %s", name, resp.Status)
 	}
 	var out goipp.Message
