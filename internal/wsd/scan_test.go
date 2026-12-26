@@ -113,6 +113,19 @@ func TestAScanWithoutAnAreaScansAllOfIt(t *testing.T) {
 	}
 }
 
+func TestAPageWithALooselyWrittenContentType(t *testing.T) {
+	fake := testutil.NewWSDScanner(t)
+	fake.LooseContentType = true
+	job, err := newClient(t, fake.Endpoint()).Start(context.Background(), escl.Settings{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer job.Close(context.Background())
+	if w, _ := page(t, job); w != 637 {
+		t.Errorf("page %d pixels wide, want 637", w)
+	}
+}
+
 func TestScanTheFeederOneSided(t *testing.T) {
 	fake := testutil.NewWSDScanner(t)
 	fake.Feeder, fake.FeederPages = true, 1

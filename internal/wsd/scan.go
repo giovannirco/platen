@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -142,9 +141,9 @@ func (j *Job) NextDocument(ctx context.Context) (body io.ReadCloser, contentType
 		j.c.forget(j.endpoint)
 		return nil, "", fmt.Errorf("fetch scanned page: %w", err)
 	}
-	mediaType, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if resp.StatusCode == http.StatusOK && mediaType == "multipart/related" && params["boundary"] != "" {
-		img, err := imagePart(multipart.NewReader(resp.Body, params["boundary"]))
+	mediaType, boundary := multipartBoundary(resp.Header.Get("Content-Type"))
+	if resp.StatusCode == http.StatusOK && mediaType == "multipart/related" && boundary != "" {
+		img, err := imagePart(multipart.NewReader(resp.Body, boundary))
 		if err != nil {
 			resp.Body.Close()
 			return nil, "", fmt.Errorf("fetch scanned page: %w", err)
@@ -164,7 +163,21 @@ func (j *Job) NextDocument(ctx context.Context) (body io.ReadCloser, contentType
 		}
 		return nil, "", fmt.Errorf("fetch scanned page: %w", f)
 	}
-	return nil, "", fmt.Errorf("fetch scanned page: HTTP %s with no picture", resp.Status)
+	return nil, "", fmt.Errorf("fetch scanned page: HTTP %s with no picture (Content-Type %q)", resp.Status, resp.Header.Get("Content-Type"))
+}
+
+// multipartBoundary reads the media type and the boundary of a Content-Type.
+// The parameters are read loosely: devices do not always quote values such
+// as type=application/xop+xml, which mime.ParseMediaType refuses.
+func multipartBoundary(contentType string) (mediaType, boundary string) {
+	mediaType, params, _ := strings.Cut(contentType, ";")
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	for _, p := range strings.Split(params, ";") {
+		if k, v, ok := strings.Cut(p, "="); ok && strings.EqualFold(strings.TrimSpace(k), "boundary") {
+			return mediaType, strings.Trim(strings.TrimSpace(v), `"`)
+		}
+	}
+	return mediaType, ""
 }
 
 // imagePart skips the SOAP envelope of a MTOM/XOP message and returns the
