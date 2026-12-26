@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -287,7 +288,7 @@ func (s *WSDScanner) createJob(w http.ResponseWriter, body []byte) {
 	}
 	dpi := num(reResolution)
 	width, height := num(reRegionW)*dpi/1000, num(reRegionH)*dpi/1000
-	if dpi == 0 || width == 0 || height == 0 {
+	if !slices.Contains([]int{75, 150, 300, 600}, dpi) || width == 0 || height == 0 {
 		s.fault(w, "ClientErrorInvalidArgs")
 		return
 	}
