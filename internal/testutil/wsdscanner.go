@@ -48,6 +48,14 @@ type WSDScanner struct {
 	FeederPages  int
 	// Exif makes the scanner offer JPEG as exif only, not jfif.
 	Exif bool
+	// LooseContentType writes the parameters of a RetrieveImage answer's
+	// Content-Type without quotes, as some devices do.
+	LooseContentType bool
+	// ProbeTypes replaces the types the device lists in its ProbeMatch.
+	ProbeTypes string
+	// NoScanService leaves the scan service out of the device metadata, as a
+	// printer without a scanner.
+	NoScanService bool
 	// State is the ScannerState reported; empty is Idle.
 	State  string
 	silent bool
@@ -351,6 +359,10 @@ func (s *WSDScanner) retrieve(w http.ResponseWriter, body []byte) {
 	})
 	_, _ = image.Write(job.page)
 	mw.Close()
-	w.Header().Set("Content-Type", `multipart/related; type="application/xop+xml"; boundary="`+mw.Boundary()+`"; start="<http://tempuri.org/0>"; start-info="application/soap+xml"`)
+	contentType := `multipart/related; type="application/xop+xml"; boundary="` + mw.Boundary() + `"; start="<http://tempuri.org/0>"; start-info="application/soap+xml"`
+	if s.LooseContentType {
+		contentType = `Multipart/Related;type=application/xop+xml;boundary=` + mw.Boundary() + `;start=<http://tempuri.org/0>;start-info=application/soap+xml`
+	}
+	w.Header().Set("Content-Type", contentType)
 	_, _ = w.Write(buf.Bytes())
 }
