@@ -115,6 +115,7 @@ func newHub(configPath string, log *slog.Logger) (*hub.Hub, error) {
 		return nil, err
 	}
 	h.SetBrowser(browseNetwork(cfg, localInterface))
+	h.SetProber(probeNetwork(cfg, localInterface))
 	return h, nil
 }
 
