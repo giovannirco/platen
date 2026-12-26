@@ -3,7 +3,7 @@ module github.com/giovannirco/platen
 go 1.27.5
 
 require (
-	github.com/OpenPrinting/goipp v1.2.0
+	github.com/OpenPrinting/goipp v1.3.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/klippa-app/go-pdfium v1.21.6
 	github.com/modelcontextprotocol/go-sdk v1.9.1
