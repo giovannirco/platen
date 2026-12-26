@@ -9,7 +9,8 @@ Printers, scanners and software that people have used with Platen, and what they
 | Device | Connection | Platen | Print | Scan | Notes | Reported in |
 |---|---|---|---|---|---|---|
 | Canon PIXMA G6010 / G6000 series | Network (IPP, eSCL) | 0.1 and later | ✅ raster (no PDF), ink levels | ✅ glass | Two-sided printing not checked on paper. | maintainer |
-| Epson ET-4950 | Network (IPP, eSCL) | 0.2.1 | — | ✅ glass, two-sided feeder | Back sides arrive upside down: set `rotate_back_sides: true`. | [#29](https://github.com/giovannirco/platen/issues/29) |
+| Epson ET-4950 | Network (IPP, eSCL) | 1.0.0-rc.1 | ✅ raster (no PDF), two-sided, ink levels | ✅ glass, two-sided feeder | Only accepts encrypted connections: use `ipps://` for the printer and `https://` for the scanner, with `insecure_tls: true` on both. Back sides arrive upside down: set `rotate_back_sides: true`. | [#29](https://github.com/giovannirco/platen/issues/29) |
+| Epson L3270 | Network (IPP); scanner over WSD, through [AirSane](https://github.com/SimulPiscator/AirSane) with sane-airscan | — | ✅ | ⚠️ through AirSane | The scanner has no eSCL. AirSane looks for scanners only when it starts, so turn the device on first. | [#28](https://github.com/giovannirco/platen/issues/28) |
 
 ## Scanners
 
@@ -23,6 +24,7 @@ Printers, scanners and software that people have used with Platen, and what they
 |---|---|---|
 | CUPS queue | 2.4 | PDF passthrough |
 | Paperless-ngx | 3.2 | Filing, search, printing a stored document |
+| Paperless-ngx | 3.5.1 | Filing |
 | Go MCP SDK clients | 1.9 | stdio and stateless HTTP, protocol 2026-07-28 |
 | MCP Inspector (TypeScript SDK) | — | Every tool, prompt and resource over HTTP |
 | MCP Apps reference host | ext-apps 2.0 | Both views, with calls from the view back to Platen |
