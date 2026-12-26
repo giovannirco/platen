@@ -331,3 +331,14 @@ scanners:
 		}
 	}
 }
+
+func TestAWSDScannerFromTheEnvironment(t *testing.T) {
+	t.Setenv("PLATEN_SCANNER_URL", "wsd://10.0.0.5")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := cfg.DefaultScanner(); s.URL != "wsd://10.0.0.5" || s.Protocol != ProtocolWSD {
+		t.Errorf("scanner from the environment: %+v", s)
+	}
+}

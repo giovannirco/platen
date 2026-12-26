@@ -142,3 +142,17 @@ func TestNewRefusesWhatIsNotAnAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestASelfSignedCertificateNeedsInsecureTLS(t *testing.T) {
+	fake := testutil.NewTLSWSDScanner(t)
+	if _, err := newClient(t, fake.Endpoint()).Capabilities(context.Background()); err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("a self-signed certificate was accepted: %v", err)
+	}
+	c, err := wsd.New(fake.Endpoint(), wsd.Options{InsecureTLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Capabilities(context.Background()); err != nil {
+		t.Fatalf("with insecure_tls: %v", err)
+	}
+}
