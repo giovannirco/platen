@@ -295,3 +295,39 @@ func TestIPPServerRefusesOpenAuth(t *testing.T) {
 		}
 	}
 }
+
+func TestWSDScanners(t *testing.T) {
+	cfg, err := Load(write(t, `
+scanners:
+  - id: epson
+    url: wsd://192.168.1.50/
+  - id: explicit
+    url: https://192.168.1.51:8443/WSD/SCANNER
+    protocol: wsd
+    insecure_tls: true
+  - id: airscan
+    url: http://192.168.1.52/eSCL
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct{ url, protocol string }{
+		{"wsd://192.168.1.50", ProtocolWSD}, {"https://192.168.1.51:8443/WSD/SCANNER", ProtocolWSD}, {"http://192.168.1.52/eSCL", ProtocolESCL},
+	} {
+		if s := cfg.Scanners[i]; s.URL != want.url || s.Protocol != want.protocol {
+			t.Errorf("scanner %s: url %q, protocol %q; want %q, %q", s.ID, s.URL, s.Protocol, want.url, want.protocol)
+		}
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"unknown protocol": {"scanners:\n  - id: s\n    url: http://x/eSCL\n    protocol: airscan\n", `scanners[0].protocol "airscan": use escl or wsd`},
+		"path":             {"scanners:\n  - id: s\n    url: wsd://x/WSD/SCANNER\n", "protocol: wsd"},
+		"escl over wsd":    {"scanners:\n  - id: s\n    url: wsd://x\n    protocol: escl\n", "wsd:// address is a WSD scanner"},
+		"wsd scheme hint":  {"scanners:\n  - id: s\n    url: escl://x\n", "wsd://host"},
+		"no host":          {"scanners:\n  - id: s\n    url: 'wsd://'\n", "wsd://host"},
+	} {
+		_, err := Load(write(t, tc.yaml))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want an error mentioning %q", name, err, tc.want)
+		}
+	}
+}
