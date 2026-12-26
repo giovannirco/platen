@@ -288,17 +288,59 @@ func rawAddress(addr string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// Scanner is an eSCL (AirScan) scanner.
+// Protocols a scanner can be driven with.
+const (
+	ProtocolESCL = "escl"
+	ProtocolWSD  = "wsd"
+)
+
+// Scanner is an eSCL (AirScan) or WSD (WS-Scan) scanner.
 type Scanner struct {
 	ID   string `yaml:"id" json:"id"`
 	Name string `yaml:"name" json:"name"`
-	// URL is the eSCL base URL, usually http://host/eSCL.
-	URL         string `yaml:"url" json:"url"`
+	// URL is the eSCL base URL, usually http://host/eSCL; or wsd://host for a
+	// WSD scanner whose scan service is looked up, or the address of the scan
+	// service itself with Protocol wsd.
+	URL string `yaml:"url" json:"url"`
+	// Protocol is escl (the default) or wsd. A wsd:// URL means wsd.
+	Protocol    string `yaml:"protocol" json:"protocol,omitempty"`
 	Default     bool   `yaml:"default" json:"default"`
 	InsecureTLS bool   `yaml:"insecure_tls" json:"insecure_tls,omitempty"`
 	// RotateBackSides turns every back side of a two-sided feeder scan by
 	// 180°, for feeders that deliver them upside down.
 	RotateBackSides bool `yaml:"rotate_back_sides" json:"rotate_back_sides,omitempty"`
+}
+
+// validateURL checks the scanner's address and protocol, and fills the
+// protocol in.
+func (s *Scanner) validateURL(i int) []error {
+	var errs []error
+	u, err := url.Parse(s.URL)
+	switch {
+	case err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "wsd"):
+		errs = append(errs, fmt.Errorf("scanners[%d].url %q must be an http(s) URL such as http://host/eSCL, or wsd://host for a WSD scanner", i, s.URL))
+	case u.Scheme == "wsd" && (u.User != nil || strings.TrimPrefix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != ""):
+		errs = append(errs, fmt.Errorf("scanners[%d].url %q: a wsd:// address is only a host; give the scan service as http://host:port/path with protocol: wsd", i, s.URL))
+	}
+	wsd := err == nil && u.Scheme == "wsd"
+	switch strings.ToLower(s.Protocol) {
+	case "":
+		s.Protocol = ProtocolESCL
+		if wsd {
+			s.Protocol = ProtocolWSD
+		}
+	case ProtocolESCL:
+		s.Protocol = ProtocolESCL
+		if wsd {
+			errs = append(errs, fmt.Errorf("scanners[%d]: a wsd:// address is a WSD scanner; leave out protocol or set it to wsd", i))
+		}
+	case ProtocolWSD:
+		s.Protocol = ProtocolWSD
+	default:
+		errs = append(errs, fmt.Errorf("scanners[%d].protocol %q: use escl or wsd", i, s.Protocol))
+	}
+	s.URL = strings.TrimRight(s.URL, "/")
+	return errs
 }
 
 // Paperless is an optional Paperless-ngx instance to file documents into.
@@ -567,11 +609,7 @@ func (c *Config) Validate() error {
 		if s.Name == "" {
 			s.Name = s.ID
 		}
-		u, err := url.Parse(s.URL)
-		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			errs = append(errs, fmt.Errorf("scanners[%d].url %q must be an http(s) URL such as http://host/eSCL", i, s.URL))
-		}
-		s.URL = strings.TrimRight(s.URL, "/")
+		errs = append(errs, s.validateURL(i)...)
 		if s.Default {
 			defaults++
 		}
