@@ -135,6 +135,10 @@ func (s *WSDScanner) ListenDiscovery(t *testing.T) *net.UDPAddr {
 // ProbeMatch is the ProbeMatches message the device answers a Probe with the
 // given message id.
 func (s *WSDScanner) ProbeMatch(relatesTo string) string {
+	types := s.ProbeTypes
+	if types == "" {
+		types = "wsdp:Device wscn:ScanDeviceType wprt:PrintDeviceType"
+	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:wsd="http://schemas.xmlsoap.org/ws/2005/04/discovery" xmlns:wsdp="http://schemas.xmlsoap.org/ws/2006/02/devprof" xmlns:wscn="http://schemas.microsoft.com/windows/2006/08/wdp/scan" xmlns:wprt="http://schemas.microsoft.com/windows/2006/08/wdp/print">
 <soap:Header><wsa:To>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</wsa:To>
@@ -144,7 +148,7 @@ func (s *WSDScanner) ProbeMatch(relatesTo string) string {
 <wsd:AppSequence InstanceId="12" MessageNumber="1"/></soap:Header>
 <soap:Body><wsd:ProbeMatches><wsd:ProbeMatch>
 <wsa:EndpointReference><wsa:Address>urn:uuid:cfe92100-67c4-11d4-a45f-ac1826000001</wsa:Address></wsa:EndpointReference>
-<wsd:Types>wsdp:Device wscn:ScanDeviceType wprt:PrintDeviceType</wsd:Types>
+<wsd:Types>` + types + `</wsd:Types>
 <wsd:XAddrs>http://` + net.JoinHostPort(s.Host, s.port()) + `/WSD/DEVICE</wsd:XAddrs>
 <wsd:MetadataVersion>1</wsd:MetadataVersion>
 </wsd:ProbeMatch></wsd:ProbeMatches></soap:Body></soap:Envelope>`
@@ -231,12 +235,16 @@ func (s *WSDScanner) fault(w http.ResponseWriter, subcode string) {
 
 func (s *WSDScanner) metadata() string {
 	hostPort := net.JoinHostPort(s.Host, s.port())
+	scanner := `<wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WSD/SCANNER</wsa:Address></wsa:EndpointReference><wsdp:Types>wscn:ScannerServiceType</wsdp:Types><wsdp:ServiceId>uri:scanner</wsdp:ServiceId></wsdp:Hosted>`
+	if s.NoScanService {
+		scanner = ""
+	}
 	return `<mex:Metadata>
 <mex:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/ThisModel"><wsdp:ThisModel><wsdp:Manufacturer>EPSON</wsdp:Manufacturer><wsdp:ModelName>L3270 Series</wsdp:ModelName></wsdp:ThisModel></mex:MetadataSection>
 <mex:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/Relationship"><wsdp:Relationship Type="http://schemas.xmlsoap.org/ws/2006/02/devprof/host">
 <wsdp:Host><wsa:EndpointReference><wsa:Address>urn:uuid:cfe92100-67c4-11d4-a45f-ac1826000001</wsa:Address></wsa:EndpointReference><wsdp:Types>wsdp:Device</wsdp:Types></wsdp:Host>
 <wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WSD/PRINTER</wsa:Address></wsa:EndpointReference><wsdp:Types>wprt:PrinterServiceType</wsdp:Types><wsdp:ServiceId>uri:printer</wsdp:ServiceId></wsdp:Hosted>
-<wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WSD/SCANNER</wsa:Address></wsa:EndpointReference><wsdp:Types>wscn:ScannerServiceType</wsdp:Types><wsdp:ServiceId>uri:scanner</wsdp:ServiceId></wsdp:Hosted>
+` + scanner + `
 </wsdp:Relationship></mex:MetadataSection>
 </mex:Metadata>`
 }

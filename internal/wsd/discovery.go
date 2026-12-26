@@ -50,9 +50,10 @@ func probe(id string) []byte {
 		`<soap:Body><wsd:Probe><wsd:Types>wsdp:Device</wsd:Types></wsd:Probe></soap:Body></soap:Envelope>`)
 }
 
-// parseMatches reads the scanners in a ProbeMatches message that answers the
-// probe with message id id.
-func parseMatches(raw []byte, id string) []Found {
+// parseMatches reads the devices in a ProbeMatches message that answers the
+// probe with message id id: the scanners, or with printers also the printers,
+// since some all-in-ones list only their printer type.
+func parseMatches(raw []byte, id string, printers bool) []Found {
 	var x struct {
 		Action    string `xml:"Header>Action"`
 		RelatesTo string `xml:"Header>RelatesTo"`
@@ -67,10 +68,12 @@ func parseMatches(raw []byte, id string) []Found {
 	}
 	var out []Found
 	for _, m := range x.Matches {
-		scanner := false
+		wanted := false
 		for _, t := range strings.Fields(m.Types) {
-			_, local, _ := strings.Cut(t, ":")
-			scanner = scanner || local == "ScanDeviceType" || t == "ScanDeviceType"
+			if _, local, ok := strings.Cut(t, ":"); ok {
+				t = local
+			}
+			wanted = wanted || t == "ScanDeviceType" || printers && t == "PrintDeviceType"
 		}
 		f := Found{Endpoint: strings.TrimSpace(m.Endpoint)}
 		for _, a := range strings.Fields(m.XAddrs) {
@@ -78,7 +81,7 @@ func parseMatches(raw []byte, id string) []Found {
 				f.XAddrs = append(f.XAddrs, a)
 			}
 		}
-		if scanner && f.Endpoint != "" && len(f.XAddrs) > 0 {
+		if wanted && f.Endpoint != "" && len(f.XAddrs) > 0 {
 			out = append(out, f)
 		}
 	}
@@ -96,6 +99,11 @@ type datagram struct {
 // Answers to other probes, datagrams above 8 KiB and devices that are not
 // scanners are ignored. Probe closes conn.
 func Probe(ctx context.Context, conn net.PacketConn, to net.Addr, accept func(netip.Addr) bool, wait time.Duration, limit int) ([]Found, error) {
+	return probeFor(ctx, conn, to, accept, wait, limit, false)
+}
+
+// probeFor is Probe, also keeping printers when printers is set.
+func probeFor(ctx context.Context, conn net.PacketConn, to net.Addr, accept func(netip.Addr) bool, wait time.Duration, limit int, printers bool) ([]Found, error) {
 	defer conn.Close()
 	packets, done := make(chan datagram, 16), make(chan struct{})
 	defer close(done)
@@ -147,7 +155,7 @@ func Probe(ctx context.Context, conn net.PacketConn, to net.Addr, accept func(ne
 			if !accept(from) {
 				continue
 			}
-			for _, f := range parseMatches(p.data, id) {
+			for _, f := range parseMatches(p.data, id, printers) {
 				if seen[f.Endpoint] {
 					continue
 				}
@@ -166,8 +174,9 @@ func Probe(ctx context.Context, conn net.PacketConn, to net.Addr, accept func(ne
 const resolveWait = 3 * time.Second
 
 // resolve finds the scan service of the scanner at c.host: a Probe sent to
-// it, then a metadata Get to the address it answers with. Both addresses are
-// pinned to c.host.
+// it, then a metadata Get to the address it answers with. A device that lists
+// only a printer type is asked too: its metadata tells whether it hosts a scan
+// service, as sane-airscan does. Both addresses are pinned to c.host.
 func (c *Client) resolve(ctx context.Context) (string, error) {
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", c.host)
 	if err != nil || len(ips) == 0 {
@@ -182,12 +191,12 @@ func (c *Client) resolve(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find the scanner: %w", err)
 	}
-	found, err := Probe(ctx, conn, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(c.discoveryPort))), func(a netip.Addr) bool { return a == ip }, resolveWait, 1)
+	found, err := probeFor(ctx, conn, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(c.discoveryPort))), func(a netip.Addr) bool { return a == ip }, resolveWait, 1, true)
 	if err != nil {
 		return "", fmt.Errorf("find the scanner: %w", err)
 	}
 	if len(found) == 0 {
-		return "", fmt.Errorf("%s did not answer a WS-Discovery probe on UDP port %d as a scanner (is it switched on?)", c.host, c.discoveryPort)
+		return "", fmt.Errorf("%s did not answer a WS-Discovery probe on UDP port %d (is it switched on?)", c.host, c.discoveryPort)
 	}
 	var errs []error
 	for _, xaddr := range found[0].XAddrs {

@@ -179,3 +179,18 @@ func TestWSDAddressesTakeNoPath(t *testing.T) {
 		t.Errorf("an IPv6 address: %v", err)
 	}
 }
+
+func TestAConfiguredScannerIsKnownByItsMetadata(t *testing.T) {
+	// Some all-in-ones list only their printer type in a ProbeMatch.
+	fake := testutil.NewWSDScanner(t)
+	fake.ProbeTypes = "wsdp:Device wprt:PrintDeviceType"
+	if _, err := newClient(t, wsdURL(fake.ListenDiscovery(t))).Capabilities(context.Background()); err != nil {
+		t.Fatalf("a scanner that lists only its printer type: %v", err)
+	}
+
+	printer := testutil.NewWSDScanner(t)
+	printer.ProbeTypes, printer.NoScanService = "wsdp:Device wprt:PrintDeviceType", true
+	if _, err := newClient(t, wsdURL(printer.ListenDiscovery(t))).Capabilities(context.Background()); err == nil || !strings.Contains(err.Error(), "no scan service") {
+		t.Fatalf("a printer without a scanner: %v", err)
+	}
+}
