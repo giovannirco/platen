@@ -291,7 +291,7 @@ function foundCard(d) {
       h('span', { class: 'pill' }, t(d.kind === 'scanner' ? 'devices.kind.scanner' : 'devices.kind.printer'))),
     h('div', { class: 'device-meta' },
       h('span', {}, t('devices.via') + ' ', h('b', {}, serviceNames[d.service] ?? t('devices.service.raw'))),
-      h('span', {}, h('b', {}, [d.host, ...d.addresses].join(' · ')))),
+      h('span', {}, h('b', {}, [...new Set([d.host, ...d.addresses])].join(' · ')))),
     h('pre', { class: 'code' }, d.config),
     h('div', { class: 'device-actions' }, copyButton(d.config)));
 }
