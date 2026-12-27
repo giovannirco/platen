@@ -1217,3 +1217,19 @@ func TestPrintRasterFromAPrintClient(t *testing.T) {
 		t.Errorf("a truncated raster: got %v, want ErrInvalid", err)
 	}
 }
+
+func TestScanOfASmallAreaCanBeCroppedAndTrimmed(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := context.Background()
+	adj := &imageadjust.Settings{Trim: true, Crop: imageadjust.Rect{X: 0.975, W: 0.025, H: 1}}
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 75, Paper: "1x1", Adjust: adj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := sc.Pages[0]; p.Width < 1 || p.Height < 1 {
+		t.Errorf("page of %dx%d pixels", p.Width, p.Height)
+	}
+	if _, err := f.hub.RenameScan(sc.ID, "still answering"); err != nil {
+		t.Error(err)
+	}
+}
