@@ -170,7 +170,11 @@ func (p *Printer) serve(w http.ResponseWriter, r *http.Request) {
 	case goipp.OpValidateJob:
 
 	case goipp.OpPrintJob:
-		doc, _ := io.ReadAll(r.Body)
+		doc, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if p.OnJob != nil {
 			p.OnJob()
 		}
