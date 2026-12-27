@@ -33,6 +33,7 @@ var (
 	ErrNoScanner     = errors.New("no scanner is configured")
 	ErrNoPaperless   = errors.New("Paperless-ngx is not configured")
 	ErrNoEmail       = errors.New("email is not configured")
+	ErrEmailFailed   = errors.New("the email was not sent")
 	ErrScannerBusy   = errors.New("the scanner is busy with another scan")
 	ErrPrinterBusy   = errors.New("the printer is busy")
 	ErrInvalid       = errors.New("invalid request")

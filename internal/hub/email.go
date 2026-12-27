@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/textproto"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -88,8 +89,13 @@ func (h *Hub) EmailScan(ctx context.Context, id string, req EmailRequest) (*Emai
 	case errors.Is(err, mailer.ErrTooLarge):
 		return nil, fmt.Errorf("%w: %s", ErrLimitExceeded, strings.TrimPrefix(err.Error(), mailer.ErrTooLarge.Error()+": "))
 	case err != nil:
-		h.log.Warn("email failed", "scan", sc.ID, "domain", domain)
-		return nil, err
+		var answer *textproto.Error
+		code := 0
+		if errors.As(err, &answer) {
+			code = answer.Code
+		}
+		h.log.Warn("email failed", "scan", sc.ID, "domain", domain, "smtp_code", code)
+		return nil, fmt.Errorf("%w: %w", ErrEmailFailed, err)
 	}
 	h.log.Info("scan emailed", "scan", sc.ID, "domain", domain, "bytes", len(pdf))
 	return &EmailResult{SentTo: to.Address}, nil

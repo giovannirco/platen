@@ -52,6 +52,9 @@ type SMTP struct {
 	RootCAs *x509.CertPool
 	// Username and Password are the credentials AUTH PLAIN accepts.
 	Username, Password string
+	// RefuseRecipients makes the server refuse every recipient and name it in
+	// the answer. Set it before the first connection.
+	RefuseRecipients bool
 
 	mode SMTPMode
 	tls  *tls.Config
@@ -160,6 +163,10 @@ func (s *SMTP) session(conn net.Conn) {
 			msg.From = angled(arg)
 			reply("250 ok")
 		case "RCPT":
+			if s.RefuseRecipients {
+				reply("550 5.1.1 <" + angled(arg) + "> user unknown")
+				continue
+			}
 			msg.To = append(msg.To, angled(arg))
 			reply("250 ok")
 		case "DATA":
