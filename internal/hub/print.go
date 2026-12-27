@@ -122,6 +122,10 @@ const maxPicturePixels = 100_000_000
 // inches, is 356. Such a sheet takes 1.4 GB in colour.
 const maxPagePixels = 360_000_000
 
+// maxRasterPages bounds the pages of a raster document, also when only some of
+// them are printed.
+const maxRasterPages = 10_000
+
 // decodedPixels is the size of a picture as decoding it costs: pictures with
 // 16 bits per channel take twice the memory and count twice.
 func decodedPixels(cfg image.Config) int64 {
@@ -196,7 +200,26 @@ func (s rasterSource) Render(i int, t render.Target) (image.Image, error) {
 }
 func (s rasterSource) Close() {}
 
-func openRaster(data []byte) (*raster.Document, error) { return raster.Open(data, maxPicturePixels) }
+// openRaster reads as much of a raster document as may be printed: when all of
+// its pages are selected, no more than limits.max_sheets allows.
+func (h *Hub) openRaster(ctx context.Context, pl *plan, selection string) (*raster.Document, error) {
+	limit, maxSheets := maxRasterPages, h.cfg.Limits.MaxSheets
+	if selection = strings.TrimSpace(selection); maxSheets > 0 && (selection == "" || selection == "all") {
+		limit = min(limit, maxSheets/pl.copies*pl.perSheet())
+	}
+	doc, err := raster.Open(ctx, pl.doc.data, raster.Limits{Pixels: maxPicturePixels, Pages: limit})
+	switch {
+	case err == nil:
+		return doc, nil
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case errors.Is(err, raster.ErrTooManyPages) && limit < maxRasterPages:
+		return nil, fmt.Errorf("%w: the job needs more sheets than the limit of %d (limits.max_sheets)", ErrLimitExceeded, maxSheets)
+	case errors.Is(err, raster.ErrTooManyPages):
+		return nil, invalid("the raster document has more than %d pages", maxRasterPages)
+	}
+	return nil, invalid("the raster document can't be read: %v", err)
+}
 
 type textSource struct {
 	text   string
@@ -530,9 +553,9 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			pl.source = imageSource{img}
 		}
 	case "raster":
-		pages, err := openRaster(doc.data)
+		pages, err := h.openRaster(ctx, pl, req.Pages)
 		if err != nil {
-			return nil, invalid("the raster document can't be read: %v", err)
+			return nil, err
 		}
 		pl.source = rasterSource{pages}
 	case "text":
@@ -591,12 +614,16 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		return nil, fmt.Errorf("%w: this printer takes one picture per job", ErrUnsupported)
 	}
 
-	perSheet := 1
-	if pl.duplex != "off" {
-		perSheet = 2
-	}
+	perSheet := pl.perSheet()
 	pl.sheets = (len(pl.pages) + perSheet - 1) / perSheet * pl.copies
 	return pl, nil
+}
+
+func (pl *plan) perSheet() int {
+	if pl.duplex != "off" {
+		return 2
+	}
+	return 1
 }
 
 // checkSheet refuses a sheet too large to hold in memory: every page is

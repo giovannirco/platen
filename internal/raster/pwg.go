@@ -10,6 +10,7 @@ package raster
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -386,7 +387,7 @@ func Decode(r io.Reader) ([]DecodedPage, error) {
 			return nil, fmt.Errorf("raster: unsupported page geometry %dx%d, %d bytes per pixel", p.Width, p.Height, bpp)
 		}
 		p.Pix = make([]byte, 0, p.Width*bpp*p.Height)
-		if err := readRows(br, p.Width, p.Height, bpp, func(_ int, row []byte) { p.Pix = append(p.Pix, row...) }); err != nil {
+		if err := readRows(context.Background(), br, p.Width, p.Height, bpp, func(_ int, row []byte) { p.Pix = append(p.Pix, row...) }); err != nil {
 			return nil, fmt.Errorf("raster: page %d: %w", len(pages)+1, err)
 		}
 		pages = append(pages, p)

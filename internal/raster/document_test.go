@@ -2,11 +2,14 @@ package raster
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"strings"
 	"testing"
+	"time"
 )
 
 // urfPage is one page of an Apple Raster test stream: packed pixels, 1 or 3 bytes each.
@@ -67,7 +70,7 @@ func TestOpenPWGRasterDecodesPagesOneAtATime(t *testing.T) {
 	if err := w.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := Open(buf.Bytes(), 1<<20)
+	doc, err := Open(t.Context(), buf.Bytes(), Limits{Pixels: 1 << 20, Pages: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +107,10 @@ func TestOpenURF(t *testing.T) {
 		rgb[i] = byte(i * 7)
 	}
 	gray := bytes.Repeat([]byte{0x10, 0x80, 0xF0}, 20*4)
-	doc, err := Open(encodeURF(
+	doc, err := Open(t.Context(), encodeURF(
 		urfPage{width: 200, height: 3, bpp: 3, colorSpace: 1, pix: rgb},
 		urfPage{width: 60, height: 4, bpp: 1, colorSpace: 0, pix: gray, fillFrom: 30},
-	), 1<<20)
+	), Limits{Pixels: 1 << 20, Pages: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +158,7 @@ func TestOpenRefusesBadRaster(t *testing.T) {
 		"cmyk":       {encodeURF(cmyk), "colour space"},
 		"no pages":   {[]byte("UNIRAST\x00\x00\x00\x00\x00"), "no pages"},
 	} {
-		_, err := Open(tc.data, 1<<20)
+		_, err := Open(t.Context(), tc.data, Limits{Pixels: 1 << 20, Pages: 10})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want an error mentioning %q", name, err, tc.want)
 		}
@@ -182,8 +185,80 @@ func TestOpenRefusesDimensionsThatOverflow(t *testing.T) {
 	binary.BigEndian.PutUint32(wide[4+376:], 1<<31)
 
 	for name, data := range map[string][]byte{"urf": urf, "pwg": pwg, "pwg 2^31": wide} {
-		if _, err := Open(data, 1<<20); err == nil || !strings.Contains(err.Error(), "too large") {
+		if _, err := Open(t.Context(), data, Limits{Pixels: 1 << 20, Pages: 10}); err == nil || !strings.Contains(err.Error(), "too large") {
 			t.Errorf("%s: got %v, want the page refused as too large", name, err)
+		}
+	}
+}
+
+// whiteURF is a small file of pages that are white all over: every row is one
+// "fill with white" code.
+func whiteURF(pages, width, height int) []byte {
+	b := []byte("UNIRAST\x00\x00\x00\x00\x00")
+	for range pages {
+		h := make([]byte, urfHeaderSize)
+		h[0], h[1] = 24, 1
+		binary.BigEndian.PutUint32(h[12:], uint32(width))
+		binary.BigEndian.PutUint32(h[16:], uint32(height))
+		b = append(b, h...)
+		b = append(b, bytes.Repeat([]byte{0, 128}, height)...)
+	}
+	return b
+}
+
+func TestOpenCapsEachSide(t *testing.T) {
+	limits := Limits{Pixels: 1 << 20, Pages: 10}
+	for _, tc := range []struct {
+		width, height int
+		ok            bool
+	}{{65535, 1, true}, {1, 65535, true}, {65536, 1, false}, {1, 65536, false}} {
+		_, err := Open(t.Context(), whiteURF(1, tc.width, tc.height), limits)
+		if tc.ok && err != nil || !tc.ok && (err == nil || !strings.Contains(err.Error(), "too large")) {
+			t.Errorf("%dx%d: %v", tc.width, tc.height, err)
+		}
+	}
+}
+
+func TestOpenCapsThePages(t *testing.T) {
+	limits := Limits{Pixels: 1 << 20, Pages: 3}
+	if _, err := Open(t.Context(), whiteURF(3, 10, 10), limits); err != nil {
+		t.Errorf("3 pages: %v", err)
+	}
+	if _, err := Open(t.Context(), whiteURF(4, 10, 10), limits); !errors.Is(err, ErrTooManyPages) {
+		t.Errorf("4 pages: %v", err)
+	}
+}
+
+func TestOpenIndexesASmallFileQuickly(t *testing.T) {
+	data := whiteURF(200, 65535, 1500)
+	start := time.Now()
+	doc, err := Open(t.Context(), data, Limits{Pixels: 100_000_000, Pages: 200})
+	if err != nil || doc.Pages() != 200 {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("indexing %d KB took %s", len(data)>>10, d)
+	}
+}
+
+// tiringContext is canceled once Err was called a number of times.
+type tiringContext struct {
+	context.Context
+	left int
+}
+
+func (c *tiringContext) Err() error {
+	if c.left--; c.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestOpenStopsWhenTheCallerIsGone(t *testing.T) {
+	limits := Limits{Pixels: 1 << 20, Pages: 100}
+	for name, data := range map[string][]byte{"between pages": whiteURF(50, 10, 1), "between rows": whiteURF(1, 10, 50)} {
+		if _, err := Open(&tiringContext{t.Context(), 20}, data, limits); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
