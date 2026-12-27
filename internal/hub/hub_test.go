@@ -1233,3 +1233,35 @@ func TestScanOfASmallAreaCanBeCroppedAndTrimmed(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestRasterOverTheSheetLimitIsRefusedBeforeItIsReadToTheEnd(t *testing.T) {
+	f := newFixture(t, func(cfg *config.Config) { cfg.Limits.MaxSheets = 2 })
+	ctx := context.Background()
+	long := hub.Source{Data: append(clientRaster(t, 5), "not a page"...)}
+	for _, req := range []hub.PrintRequest{{Source: long}, {Source: long, Duplex: "long-edge"}, {Source: long, Copies: 2}, {Source: long, Copies: 3}} {
+		req.DryRun = true
+		if _, err := f.hub.Print(ctx, req); !errors.Is(err, hub.ErrLimitExceeded) || !strings.Contains(err.Error(), "limits.max_sheets") {
+			t.Errorf("duplex %q, %d copies: %v", req.Duplex, req.Copies, err)
+		}
+	}
+	five := hub.Source{Data: clientRaster(t, 5)}
+	if res, err := f.hub.Print(ctx, hub.PrintRequest{Source: five, Pages: "5", DryRun: true}); err != nil || res.Sheets != 1 {
+		t.Errorf("one page of a long document: %+v, %v", res, err)
+	}
+	if _, err := f.hub.Print(ctx, hub.PrintRequest{Source: hub.Source{Data: clientRaster(t, 4)}, Duplex: "long-edge", DryRun: true}); err != nil {
+		t.Errorf("as many sheets as allowed: %v", err)
+	}
+}
+
+func TestReadingARasterStopsWithTheRequest(t *testing.T) {
+	f := newFixture(t, nil)
+	if _, err := f.hub.Printer(context.Background(), "inkjet"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := f.hub.Print(ctx, hub.PrintRequest{Source: hub.Source{Data: clientRaster(t, 1)}, DryRun: true})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v", err)
+	}
+}
