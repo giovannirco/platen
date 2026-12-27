@@ -115,10 +115,13 @@ func New(h *hub.Hub, opts Options) *mcp.Server {
 		Logger:       s.log,
 		Capabilities: caps,
 		// The tool, prompt and resource lists only change with the configuration,
-		// so clients may keep them for a while.
+		// so clients may keep them for a while. The tools name the people scans
+		// may be sent to, which is not for a cache that others share.
 		SetCacheable: func(_ context.Context, req mcp.Request, c *mcp.Cacheable) {
 			switch req.(type) {
-			case *mcp.ListToolsRequest, *mcp.ListPromptsRequest, *mcp.ListResourcesRequest, *mcp.ListResourceTemplatesRequest:
+			case *mcp.ListToolsRequest:
+				c.TTLMs, c.CacheScope = 300_000, "private"
+			case *mcp.ListPromptsRequest, *mcp.ListResourcesRequest, *mcp.ListResourceTemplatesRequest:
 				c.TTLMs, c.CacheScope = 300_000, "public"
 			}
 		},

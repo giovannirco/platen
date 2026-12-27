@@ -2,6 +2,7 @@ package mcpserver_test
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
 	"strings"
@@ -80,5 +81,37 @@ func TestAFailedEmailTellsTheCallerButNotTheLog(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "example.com") {
 		t.Errorf("the log has an address: %s", logs.String())
+	}
+}
+
+func TestOnlyListsWithoutRecipientsMayBeSharedByCaches(t *testing.T) {
+	f := newFixture(t, func(cfg *config.Config) {
+		cfg.Email = config.Email{SMTP: "127.0.0.1:25", From: "platen@example.com", AllowedRecipients: []string{"me@example.com"}}
+	})
+	cs := connectHTTP(t, f, nil)
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tools.CacheScope != "private" || tools.TTLMs != 300_000 {
+		t.Errorf("tools: %q for %d ms", tools.CacheScope, tools.TTLMs)
+	}
+	prompts, err := cs.ListPrompts(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prompts.CacheScope != "public" || prompts.TTLMs != 300_000 {
+		t.Errorf("prompts: %q for %d ms", prompts.CacheScope, prompts.TTLMs)
+	}
+	resources, err := cs.ListResources(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	templates, err := cs.ListResourceTemplates(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if public, _ := json.Marshal([]any{prompts, resources, templates}); strings.Contains(string(public), "me@example.com") {
+		t.Errorf("a public list names a recipient: %s", public)
 	}
 }
