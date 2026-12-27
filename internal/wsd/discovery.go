@@ -351,7 +351,7 @@ func (c *Client) scanService(ctx context.Context, metadata, device string) (stri
 		return "", fmt.Errorf("read the scanner's metadata: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("read the scanner's metadata: HTTP %s", resp.Status)
+		return "", fmt.Errorf("read the scanner's metadata: HTTP %s", clip(resp.Status))
 	}
 	var x struct {
 		Hosted []struct {
@@ -359,7 +359,7 @@ func (c *Client) scanService(ctx context.Context, metadata, device string) (stri
 			Types     string   `xml:"Types"`
 		} `xml:"Body>Metadata>MetadataSection>Relationship>Hosted"`
 	}
-	if err := xml.Unmarshal(raw, &x); err != nil {
+	if err := parse(raw, &x); err != nil {
 		return "", fmt.Errorf("read the scanner's metadata: %w", err)
 	}
 	for _, h := range x.Hosted {

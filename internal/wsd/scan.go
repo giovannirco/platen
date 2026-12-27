@@ -2,7 +2,6 @@ package wsd
 
 import (
 	"context"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -70,7 +69,7 @@ func (c *Client) readiness(ctx context.Context) (state string, warming bool) {
 		if d.Status == nil {
 			continue
 		}
-		state = strings.TrimSpace(d.Status.State)
+		state = clip(d.Status.State)
 		for _, r := range d.Status.Reasons {
 			r = strings.TrimSpace(r)
 			warming = warming || r == "Calibrating" || r == "LampWarming"
@@ -154,7 +153,7 @@ func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 			ID    string `xml:"Body>CreateScanJobResponse>JobId"`
 			Token string `xml:"Body>CreateScanJobResponse>JobToken"`
 		}
-		if err := xml.Unmarshal(raw, &x); err != nil {
+		if err := parse(raw, &x); err != nil {
 			return nil, fmt.Errorf("start scan: %w", err)
 		}
 		x.ID, x.Token = strings.TrimSpace(x.ID), strings.TrimSpace(x.Token)
@@ -217,7 +216,7 @@ func (j *Job) NextDocument(ctx context.Context) (body io.ReadCloser, contentType
 		}
 		return nil, "", fmt.Errorf("fetch scanned page: %w", f)
 	}
-	return nil, "", fmt.Errorf("fetch scanned page: HTTP %s with no picture (Content-Type %q)", resp.Status, resp.Header.Get("Content-Type"))
+	return nil, "", fmt.Errorf("fetch scanned page: HTTP %s with no picture (Content-Type %q)", clip(resp.Status), clip(resp.Header.Get("Content-Type")))
 }
 
 // multipartBoundary reads the media type and the boundary of a Content-Type.
