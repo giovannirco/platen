@@ -462,6 +462,104 @@ func TestCreateJobSendDocumentAndCancel(t *testing.T) {
 	}
 }
 
+func jobRequest(f *fixture, op goipp.Op, id int) *goipp.Message {
+	m := f.request(op, "laser")
+	m.Operation.Add(goipp.MakeAttr("job-id", goipp.TagInteger, goipp.Integer(id)))
+	return m
+}
+
+func createJob(t *testing.T, f *fixture) int {
+	t.Helper()
+	m := f.send(t, "laser", f.request(goipp.OpCreateJob, "laser"), nil)
+	if status(m) != goipp.StatusOk {
+		t.Fatalf("Create-Job: %s %s", status(m), statusMessage(m))
+	}
+	id, _ := find(m.Job, "job-id")[0].V.(goipp.Integer)
+	return int(id)
+}
+
+func TestCancelWhileTheDocumentIsUploaded(t *testing.T) {
+	f := newFixture(t, nil)
+	id := createJob(t, f)
+	c := f.client(t, "laser")
+
+	body, upload := io.Pipe()
+	answer := make(chan *goipp.Message, 1)
+	go func() {
+		defer close(answer)
+		resp, err := http.Post(f.uri("laser"), goipp.ContentType, body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer resp.Body.Close()
+		var m goipp.Message
+		if err := m.Decode(resp.Body); err != nil {
+			t.Error(err)
+			return
+		}
+		answer <- &m
+	}()
+	head, err := jobRequest(f, goipp.OpSendDocument, id).EncodeBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := testPDF(t, 1)
+	if _, err := upload.Write(append(head, doc[:len(doc)/2]...)); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		job, err := c.Job(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.State == "processing" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the job is still %s", job.State)
+		}
+	}
+	if err := c.CancelJob(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := upload.Write(doc[len(doc)/2:]); err != nil {
+		t.Fatal(err)
+	}
+	upload.Close()
+	if m := <-answer; m == nil || status(m) != goipp.StatusErrorJobCanceled {
+		t.Errorf("Send-Document of a canceled job: %+v", m)
+	}
+	if n := len(f.pdf.Jobs()); n != 0 {
+		t.Errorf("the printer got %d canceled job(s)", n)
+	}
+	if job, err := c.Job(context.Background(), id); err != nil || job.State != "canceled" {
+		t.Errorf("the job is %+v, %v", job, err)
+	}
+}
+
+func TestCancelWhileTheJobGoesToThePrinter(t *testing.T) {
+	f := newFixture(t, nil)
+	arrived, release := make(chan struct{}), make(chan struct{})
+	f.pdf.OnJob = func() { close(arrived); <-release }
+	id := createJob(t, f)
+	sent := make(chan goipp.Status, 1)
+	doc := testPDF(t, 1)
+	go func() { sent <- status(f.send(t, "laser", jobRequest(f, goipp.OpSendDocument, id), doc)) }()
+	<-arrived
+	m := f.send(t, "laser", jobRequest(f, goipp.OpCancelJob, id), nil)
+	close(release)
+	if status(m) != goipp.StatusErrorNotPossible || !strings.Contains(statusMessage(m), "being sent to the printer") {
+		t.Errorf("Cancel-Job: %s %s", status(m), statusMessage(m))
+	}
+	if s := <-sent; s != goipp.StatusOk {
+		t.Errorf("Send-Document: %s", s)
+	}
+	if n := len(f.pdf.Jobs()); n != 1 {
+		t.Errorf("the printer got %d jobs", n)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	f := newFixture(t, func(cfg *config.Config) {
 		cfg.Limits.ConfirmAboveSheets = 2

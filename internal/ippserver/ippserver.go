@@ -331,6 +331,9 @@ func (s *Server) print(ctx context.Context, r *request, j *job, pr hub.PrintRequ
 	if err != nil {
 		return fail(goipp.StatusErrorBadRequest, "the document could not be received: %v", err)
 	}
+	if !s.startPrinting(j) {
+		return fail(goipp.StatusErrorJobCanceled, "job %d was canceled", j.id)
+	}
 	pr.Title = j.name
 	pr.Source = hub.Source{Data: data, Name: j.name, MIME: r.str("document-format")}
 	res, err := s.hub.Print(ctx, pr)
@@ -460,11 +463,16 @@ func (s *Server) cancelJob(ctx context.Context, r *request) error {
 		return fail(goipp.StatusErrorNotPossible, "job %d is already %s", j.id, st.state)
 	}
 	s.mu.Lock()
-	platenID := j.platenID
+	platenID, printing := j.platenID, j.printing
+	if !printing {
+		j.state, j.message, j.finished = "canceled", "canceled on request", time.Now()
+	}
 	s.mu.Unlock()
-	if platenID == "" {
-		s.finish(j, "canceled", "canceled on request")
+	if !printing {
 		return nil
+	}
+	if platenID == "" {
+		return fail(goipp.StatusErrorNotPossible, "job %d is being sent to the printer; cancel it again in a moment", j.id)
 	}
 	if _, err := s.hub.CancelJob(ctx, platenID); err != nil {
 		return fail(goipp.StatusErrorDevice, "%v", err)
