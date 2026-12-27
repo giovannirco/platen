@@ -46,6 +46,39 @@ func ticket(s escl.Settings, format, source string, images, width, height int) s
 	return b.String()
 }
 
+// How long a scanner that refuses a job is asked again: one that just finished
+// a job may refuse the next for a moment, and one whose lamp is cold reports
+// that it warms up.
+const (
+	busyRetries   = 5
+	busyPause     = 2 * time.Second
+	warmUpLimit   = 30 * time.Second
+	warmUpPause   = time.Second
+	readinessWait = 5 * time.Second
+)
+
+// readiness asks a scanner that refused a job for its state and whether it is
+// warming up or calibrating. The state is empty when it does not answer.
+func (c *Client) readiness(ctx context.Context) (state string, warming bool) {
+	ctx, cancel := context.WithTimeout(ctx, readinessWait)
+	defer cancel()
+	x, err := c.elements(ctx, "ScannerStatus")
+	if err != nil {
+		return "", false
+	}
+	for _, d := range x.Data {
+		if d.Status == nil {
+			continue
+		}
+		state = strings.TrimSpace(d.Status.State)
+		for _, r := range d.Status.Reasons {
+			r = strings.TrimSpace(r)
+			warming = warming || r == "Calibrating" || r == "LampWarming"
+		}
+	}
+	return state, warming
+}
+
 // Start begins a scan. Fetch the pages with NextDocument, then Close the job.
 func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 	if s.Source == "" {
@@ -86,20 +119,33 @@ func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("start scan: %w", err)
 	}
-	// A scanner that just finished a job may refuse the next for a moment.
-	for attempt := 0; ; attempt++ {
+	started, refusals := time.Now(), 0
+	for {
 		raw, err := c.call(ctx, endpoint, "CreateScanJob", body)
 		var f *Fault
-		if errors.As(err, &f) && f.Code == "ServerErrorNotAcceptingJobs" {
-			if attempt < 5 {
-				select {
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				case <-time.After(2 * time.Second):
-					continue
-				}
+		if errors.As(err, &f) {
+			state, warming := c.readiness(ctx)
+			pause := busyPause
+			switch {
+			case warming && time.Since(started) < warmUpLimit:
+				pause = warmUpPause
+			case warming:
+				return nil, escl.ErrBusy
+			case f.Code != "ServerErrorNotAcceptingJobs":
+				return nil, fmt.Errorf("start scan: %w", err)
+			case source != "Platen" && state == "Idle" && refusals > 0:
+				return nil, errors.New("start scan: the feeder is empty")
+			case refusals == busyRetries:
+				return nil, escl.ErrBusy
+			default:
+				refusals++
 			}
-			return nil, escl.ErrBusy
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(pause):
+				continue
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("start scan: %w", err)

@@ -351,3 +351,47 @@ func TestClosingAJobDoesNotLookForTheScannerAgain(t *testing.T) {
 		t.Errorf("%d probes, want one: closing a job is not worth looking for its scanner", n)
 	}
 }
+
+func TestAScannerThatWarmsUpIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	fake := testutil.NewWSDScanner(t)
+	fake.Warming = 2
+	job, err := newClient(t, fake.Endpoint()).Start(context.Background(), escl.Settings{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Close(context.Background())
+}
+
+func TestWaitingForAScannerToWarmUpEnds(t *testing.T) {
+	t.Parallel()
+	fake := testutil.NewWSDScanner(t)
+	fake.Warming = 1000
+	c := newClient(t, fake.Endpoint())
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := c.Start(ctx, escl.Settings{Resolution: 75}); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 10*time.Second {
+		t.Errorf("a scan given up while the lamp warms up: %v after %v", err, time.Since(start))
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := c.Start(ctx, escl.Settings{Resolution: 75}); !errors.Is(err, escl.ErrBusy) {
+		t.Errorf("a lamp that never gets warm: %v", err)
+	}
+}
+
+func TestAnIdleScannerThatRefusesAFeederJobHasAnEmptyFeeder(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]string{"Idle": "the feeder is empty", "Processing": escl.ErrBusy.Error()} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			fake := testutil.NewWSDScanner(t)
+			fake.Feeder, fake.Busy, fake.State = true, true, state
+			_, err := newClient(t, fake.Endpoint()).Start(context.Background(), escl.Settings{Source: "Feeder", Resolution: 75})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("error %v, want %q", err, want)
+			}
+		})
+	}
+}
