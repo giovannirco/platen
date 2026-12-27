@@ -6,6 +6,8 @@ import (
 	"errors"
 	"image/jpeg"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -63,4 +65,64 @@ func TestScan(t *testing.T) {
 		t.Errorf("after the last page: %v", err)
 	}
 	job.Close(ctx)
+}
+
+// redirecting answers every request with a redirect to the same path at base.
+func redirecting(t *testing.T, base string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, base+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestRedirectsStayOnTheScanner(t *testing.T) {
+	fake := testutil.NewScanner(t)
+	secure := httptest.NewTLSServer(fake.Config.Handler)
+	t.Cleanup(secure.Close)
+	c, err := escl.New(redirecting(t, secure.URL).URL+"/eSCL", escl.Options{InsecureTLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := c.Capabilities(ctx); err != nil {
+		t.Errorf("from http to https on another port: %v", err)
+	}
+	job, err := c.Start(ctx, escl.Settings{Resolution: 75, Width: 300, Height: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _, err := job.NextDocument(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body.Close()
+
+	elsewhere := strings.Replace(fake.URL, "127.0.0.1", "localhost", 1)
+	c, err = escl.New(redirecting(t, elsewhere).URL+"/eSCL", escl.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.Capabilities(ctx); err == nil || !strings.Contains(err.Error(), "redirects to "+elsewhere) {
+		t.Errorf("err = %v, want it to say where the scanner pointed", err)
+	}
+	if _, err = c.Start(ctx, escl.Settings{}); err == nil || !strings.Contains(err.Error(), "redirects to "+elsewhere) {
+		t.Errorf("start: err = %v, want it to say where the scanner pointed", err)
+	}
+}
+
+func TestARedirectLoopEnds(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, srv.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	c, err := escl.New(srv.URL+"/eSCL", escl.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Capabilities(context.Background()); err == nil || !strings.Contains(err.Error(), "too many redirects") {
+		t.Errorf("err = %v", err)
+	}
 }

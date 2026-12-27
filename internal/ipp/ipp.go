@@ -75,13 +75,16 @@ func New(uri string, opts Options) (*Client, error) {
 		c.user = "platen"
 	}
 	if c.http == nil {
-		c.http = &http.Client{Transport: &http.Transport{
-			TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed printer certificates
-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
-			ResponseHeaderTimeout: 60 * time.Second,
-			MaxIdleConns:          2,
-			IdleConnTimeout:       30 * time.Second,
-		}}
+		c.http = &http.Client{
+			Transport: &http.Transport{
+				TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed printer certificates
+				DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+				ResponseHeaderTimeout: 60 * time.Second,
+				MaxIdleConns:          2,
+				IdleConnTimeout:       30 * time.Second,
+			},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	return c, nil
 }
@@ -149,6 +152,9 @@ func (c *Client) do(ctx context.Context, name string, msg *goipp.Message, doc io
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		if resp.StatusCode == http.StatusUpgradeRequired && strings.HasPrefix(c.printerURI, "ipp://") {
 			return nil, fmt.Errorf("%s: HTTP %s: the printer only accepts encrypted connections, use %s (with insecure_tls for a self-signed certificate)", name, resp.Status, "ipps://"+strings.TrimPrefix(c.printerURI, "ipp://"))
+		}
+		if to, err := resp.Location(); err == nil && resp.StatusCode/100 == 3 {
+			return nil, fmt.Errorf("%s: HTTP %s: the printer redirects to %s, which Platen does not follow; if that is the printer, use its address", name, resp.Status, truncate(to.Redacted(), 200))
 		}
 		return nil, fmt.Errorf("%s: HTTP %s", name, resp.Status)
 	}

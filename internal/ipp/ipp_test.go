@@ -212,3 +212,26 @@ func TestAnEndlessReplyIsCutOff(t *testing.T) {
 		t.Errorf("err = %v, want the reply refused for its size", err)
 	}
 }
+
+func TestRedirectsAreNotFollowed(t *testing.T) {
+	followed := false
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed = true }))
+	defer target.Close()
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusTemporaryRedirect} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target.URL+"/ipp/print", status)
+		}))
+		defer srv.Close()
+		c, err := ipp.New(srv.URL+"/ipp/print", ipp.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.PrintJob(context.Background(), nil, ipp.JobRequest{}, strings.NewReader("a private document"))
+		if err == nil || !strings.Contains(err.Error(), target.URL+"/ipp/print") {
+			t.Errorf("HTTP %d: err = %v, want it to say where the printer pointed", status, err)
+		}
+	}
+	if followed {
+		t.Error("a redirect was followed")
+	}
+}
