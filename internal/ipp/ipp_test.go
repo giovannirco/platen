@@ -198,3 +198,17 @@ func TestResolutionsNoPrinterHasAreIgnored(t *testing.T) {
 		t.Errorf("resolutions %v, want %v", p.RasterDPI, want)
 	}
 }
+
+func TestAnEndlessReplyIsCutOff(t *testing.T) {
+	c := answering(t, func(m *goipp.Message) {
+		var values goipp.Values
+		for range 150_000 {
+			values.Add(goipp.TagText, goipp.String("a status message that never seems to end"))
+		}
+		m.Printer.Add(goipp.Attribute{Name: "printer-info", Values: values})
+	})
+	_, err := c.PrinterAttributes(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "larger than 4 MB") {
+		t.Errorf("err = %v, want the reply refused for its size", err)
+	}
+}
