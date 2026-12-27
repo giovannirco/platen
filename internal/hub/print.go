@@ -305,7 +305,8 @@ func (pl *plan) fingerprint() string {
 }
 
 // Print checks, prepares and submits a print job.
-func (h *Hub) Print(ctx context.Context, req PrintRequest) (*PrintResult, error) {
+func (h *Hub) Print(ctx context.Context, req PrintRequest) (res *PrintResult, err error) {
+	defer h.contain("printing", &err)
 	dev, err := h.printer(req.Printer)
 	if err != nil {
 		return nil, err
