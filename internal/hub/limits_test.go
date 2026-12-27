@@ -1,10 +1,16 @@
 package hub
 
 import (
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"math"
+	"strings"
 	"testing"
+
+	"github.com/giovannirco/platen/internal/config"
+	"github.com/giovannirco/platen/internal/ipp"
 )
 
 func TestDecodedPixelsDoNotOverflow(t *testing.T) {
@@ -23,5 +29,45 @@ func TestDecodedPixelsDoNotOverflow(t *testing.T) {
 		if got := decodedPixels(tc.cfg); got != tc.want {
 			t.Errorf("%s: %d pixels, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestPlanRefusesASheetTooLargeToRender(t *testing.T) {
+	h := newBareHub(t, nil)
+	page := &document{name: "test page", kind: "test-page"}
+	for _, tc := range []struct {
+		media, quality string
+		dpi            []int
+		ok             bool
+	}{
+		{"a4", "high", []int{600, 1200}, true},
+		{"a3", "high", []int{600, 1200}, true},
+		{"na_super-b_13x19in", "high", []int{1200}, true},
+		{"4x6", "high", []int{2400}, true},
+		{"a4", "normal", []int{2400}, true},
+		{"iso_a0_841x1189mm", "normal", []int{300, 600}, true},
+		{"a4", "high", []int{2400}, false},
+		{"custom_wall_9000x9000mm", "draft", []int{300}, false},
+		{"custom_wall_200000x200000mm", "high", []int{4800}, false},
+	} {
+		attrs := &ipp.Printer{Formats: []string{"image/pwg-raster"}, RasterDPI: tc.dpi}
+		dev := &printerDev{cfg: config.Printer{ID: "p", Name: "Photo"}}
+		pl, err := h.plan(context.Background(), dev, attrs, page, PrintRequest{Media: tc.media, Quality: tc.quality})
+		if err == nil {
+			pl.close()
+		}
+		if tc.ok && err != nil || !tc.ok && (!errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "megapixels")) {
+			t.Errorf("%s at %v dpi, %s quality: %v", tc.media, tc.dpi, tc.quality, err)
+		}
+	}
+}
+
+func TestPlanLeavesAPassedThroughDocumentToThePrinter(t *testing.T) {
+	h := newBareHub(t, nil)
+	attrs := &ipp.Printer{Formats: []string{"image/jpeg"}}
+	doc := &document{name: "poster", kind: "jpeg", data: []byte("jpeg")}
+	dev := &printerDev{cfg: config.Printer{ID: "p", Name: "Plotter"}}
+	if _, err := h.plan(context.Background(), dev, attrs, doc, PrintRequest{Media: "iso_a0_841x1189mm", Quality: "high"}); err != nil {
+		t.Error(err)
 	}
 }

@@ -14,6 +14,10 @@ type Media struct {
 	Height int `json:"height_hmm"`
 }
 
+// maxMediaSide is the longest side of a paper size, in hundredths of a
+// millimetre: 200 m, twice the longest rolls for wide-format printers.
+const maxMediaSide = 200 * 1000 * 100
+
 // ParseMedia reads the size out of a PWG media name.
 func ParseMedia(name string) (Media, bool) {
 	i := strings.LastIndex(name, "_")
@@ -36,7 +40,10 @@ func ParseMedia(name string) (Media, bool) {
 	}
 	w, err1 := strconv.ParseFloat(ws, 64)
 	h, err2 := strconv.ParseFloat(hs, 64)
-	if err1 != nil || err2 != nil || w <= 0 || h <= 0 {
+	if err1 != nil || err2 != nil {
+		return Media{}, false
+	}
+	if !(w > 0 && h > 0 && w*perUnit <= maxMediaSide && h*perUnit <= maxMediaSide) {
 		return Media{}, false
 	}
 	return Media{Name: name, Width: int(w*perUnit + 0.5), Height: int(h*perUnit + 0.5)}, true
@@ -49,7 +56,7 @@ func (m Media) Points() (w, h int) {
 
 // Pixels returns the size in pixels at the given resolution, truncated like CUPS does.
 func (m Media) Pixels(dpi int) (w, h int) {
-	return m.Width * dpi / 2540, m.Height * dpi / 2540
+	return int(int64(m.Width) * int64(dpi) / 2540), int(int64(m.Height) * int64(dpi) / 2540)
 }
 
 // Label returns a short human name: "A4", "Letter", "4x6in".

@@ -117,6 +117,11 @@ type ConfirmationRequired struct {
 // and decoding it takes at most 400 MB.
 const maxPicturePixels = 100_000_000
 
+// maxPagePixels bounds the sheets Platen renders and the pages it takes from a
+// scanner. A3 at 1200 dpi is 278 megapixels; the largest desktop paper, 13 × 19
+// inches, is 356. Such a sheet takes 1.4 GB in colour.
+const maxPagePixels = 360_000_000
+
 // decodedPixels is the size of a picture as decoding it costs: pictures with
 // 16 bits per channel take twice the memory and count twice.
 func decodedPixels(cfg image.Config) int64 {
@@ -492,6 +497,12 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 		pl.target.Width, pl.target.Height, pl.target.Margin = dots, dots*297/210, 0
 	}
 
+	if pl.strategy != "passthrough" {
+		if err := pl.checkSheet(); err != nil {
+			return nil, err
+		}
+	}
+
 	// Open the document and count its pages.
 	switch doc.kind {
 	case "pdf":
@@ -566,6 +577,10 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			renderDPI = pl.native / pl.scale
 			w, hgt = pl.media.Pixels(renderDPI)
 			pl.target = render.Target{Width: w, Height: hgt, Gray: pl.gray, Fill: req.Fill}
+			if err := pl.checkSheet(); err != nil {
+				pl.close()
+				return nil, err
+			}
 		default:
 			pl.close()
 			return nil, fmt.Errorf("%w: this printer can't print a page selection", ErrUnsupported)
@@ -582,6 +597,16 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 	}
 	pl.sheets = (len(pl.pages) + perSheet - 1) / perSheet * pl.copies
 	return pl, nil
+}
+
+// checkSheet refuses a sheet too large to hold in memory: every page is
+// rendered at the size of the paper, whatever the size of the document.
+func (pl *plan) checkSheet() error {
+	if pixelCount(pl.target.Width, pl.target.Height) <= maxPagePixels {
+		return nil
+	}
+	return invalid("a sheet of %s at %d dpi is %d×%d pixels, too large to prepare: Platen prepares sheets up to %d megapixels; choose a lower quality or a smaller paper size",
+		pl.media.Label(), pl.native/pl.scale, pl.target.Width, pl.target.Height, maxPagePixels/1_000_000)
 }
 
 // printMedia resolves the paper size asked for, or the one the printer is set up for.
