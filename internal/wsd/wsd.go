@@ -165,7 +165,12 @@ func envelope(to, action, body string) []byte {
 
 // post sends a SOAP request. The caller closes the response body.
 func (c *Client) post(ctx context.Context, endpoint, to, action, body string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(envelope(to, action, body)))
+	return c.send(ctx, endpoint, envelope(to, action, body))
+}
+
+// send posts a SOAP message. The caller closes the response body.
+func (c *Client) send(ctx context.Context, endpoint string, message []byte) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(message))
 	if err != nil {
 		return nil, err
 	}

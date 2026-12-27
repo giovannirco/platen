@@ -19,7 +19,7 @@ import (
 
 // WSDScanner is a fake WS-Scan scanner, modelled on what Epson and HP
 // all-in-ones send: a device metadata service at /WSD/DEVICE, a scan service
-// at /WDP/SCAN and, with ListenDiscovery, a WS-Discovery responder. Every
+// at /WDP/SCAN, WS-Discovery over HTTP and, with ListenDiscovery, a WS-Discovery responder. Every
 // address it hands out names Host, which can't be resolved, so a client has
 // to keep to the address it was given.
 type WSDScanner struct {
@@ -195,6 +195,9 @@ func (s *WSDScanner) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Actions = append(s.Actions, action[strings.LastIndex(action, "/")+1:])
 	switch {
+	case r.URL.Path == "/StableWSDiscoveryEndpoint/schemas-xmlsoap-org_ws_2005_04_discovery" && strings.HasSuffix(action, "/discovery/Probe"):
+		w.Header().Set("Content-Type", "application/soap+xml; charset=utf-8")
+		io.WriteString(w, s.ProbeMatch(text(body, reMessageID)))
 	case r.URL.Path == "/WSD/DEVICE" && action == "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get":
 		s.reply(w, "http://schemas.xmlsoap.org/ws/2004/09/transfer/GetResponse", s.metadata())
 	case r.URL.Path != "/WDP/SCAN":
