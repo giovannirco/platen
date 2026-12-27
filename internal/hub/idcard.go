@@ -30,7 +30,7 @@ func mmToPixels(mm float64, dpi int) int { return int(mm*float64(dpi)/25.4 + 0.5
 // front above the back, centred, with a gap between them.
 func idCardPage(front, back image.Image, dpi int, media ipp.Media) (image.Image, error) {
 	w, h := media.Pixels(dpi)
-	if w*h > maxPicturePixels {
+	if pixelCount(w, h) > maxPicturePixels {
 		return nil, invalid("an ID card copy on %s paper at %d dpi is too large to lay out; scan the card at 600 dpi or less", media.Label(), dpi)
 	}
 	frontArea, backArea := cardArea(front, dpi), cardArea(back, dpi)
