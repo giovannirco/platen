@@ -46,7 +46,7 @@ func TestPlanRefusesASheetTooLargeToRender(t *testing.T) {
 		{"4x6", "high", []int{2400}, true},
 		{"a4", "normal", []int{2400}, true},
 		{"iso_a0_841x1189mm", "normal", []int{300, 600}, true},
-		{"a4", "high", []int{2400}, false},
+		{"a4", "high", []int{2400}, true},
 		{"custom_wall_9000x9000mm", "draft", []int{300}, false},
 		{"custom_wall_200000x200000mm", "high", []int{4800}, false},
 	} {
@@ -69,5 +69,37 @@ func TestPlanLeavesAPassedThroughDocumentToThePrinter(t *testing.T) {
 	dev := &printerDev{cfg: config.Printer{ID: "p", Name: "Plotter"}}
 	if _, err := h.plan(context.Background(), dev, attrs, doc, PrintRequest{Media: "iso_a0_841x1189mm", Quality: "high"}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestPlanRendersALargeSheetAsFineAsItFits(t *testing.T) {
+	h := newBareHub(t, nil)
+	raster, pdf := []string{"image/pwg-raster"}, []string{"application/pdf"}
+	for _, tc := range []struct {
+		media         string
+		formats       []string
+		dpi           []int
+		native, scale int
+	}{
+		{"a4", raster, []int{600, 1200}, 1200, 1},
+		{"a4", raster, []int{2400}, 2400, 2},
+		{"a3", raster, []int{600, 1200, 2400}, 2400, 2},
+		{"4x6", raster, []int{2400}, 2400, 1},
+		{"iso_a0_841x1189mm", raster, []int{600, 1200}, 1200, 3},
+		{"a4", raster, []int{203}, 203, 1},
+		{"a4", pdf, nil, 600, 1},
+		{"iso_a0_841x1189mm", pdf, nil, 300, 1},
+	} {
+		dev := &printerDev{cfg: config.Printer{ID: "p", Name: "Photo"}}
+		page := &document{name: "test page", kind: "test-page"}
+		pl, err := h.plan(context.Background(), dev, &ipp.Printer{Formats: tc.formats, RasterDPI: tc.dpi}, page, PrintRequest{Media: tc.media, Quality: "high"})
+		if err != nil {
+			t.Errorf("%s at %v dpi: %v", tc.media, tc.dpi, err)
+			continue
+		}
+		pl.close()
+		if w, _ := pl.media.Pixels(tc.native / tc.scale); pl.native != tc.native || pl.scale != tc.scale || pl.target.Width != w {
+			t.Errorf("%s at %v dpi: rendered %d pixels wide for %d dpi, scale %d; want %d for %d, %d", tc.media, tc.dpi, pl.target.Width, pl.native, pl.scale, w, tc.native, tc.scale)
+		}
 	}
 }

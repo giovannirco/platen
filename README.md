@@ -295,7 +295,7 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 - The browser session cookie is an HMAC of the token, not the token, and Platen ends it after 180 days.
 - On loopback without tokens, requests that came through a proxy (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`) are refused, so a proxy on the same machine can't open the loopback exception to everyone. That relies on the proxy adding one of those headers: with a proxy, set a token.
 - Pictures above 100 megapixels (50 at 16 bits per channel) are refused before they are decoded, and a login body is limited to 4 KB.
-- A sheet above 360 megapixels (A3 at 1200 dpi is 278) is refused before it is rendered, whatever paper size or resolution was asked for or reported, and so is a page of that size from a scanner before it is decoded.
+- No sheet above 360 megapixels (A3 at 1200 dpi is 278) is prepared: a larger one is rendered at a lower resolution, and refused when it does not fit at 300 dpi either. A page above that limit from a scanner is refused before it is decoded.
 - A request that gets in without a token is only served under a host name Platen knows (protection against DNS rebinding), and cross-site browser requests are refused.
 - Printing by URL does not reach private, loopback or link-local addresses unless you allow it (`fetch.allow_private_networks`). The default is still to allow public URLs. Turning that off by default is a later change.
 - Printing files by path is off until you list directories in `fetch.allowed_dirs`; hidden files are never read.
