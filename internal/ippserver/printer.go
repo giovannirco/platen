@@ -97,8 +97,10 @@ func capabilitiesOf(cfg *config.Config, st hub.PrinterStatus) capabilities {
 func printerMedia(st hub.PrinterStatus) []string {
 	var out []string
 	if st.Printer != nil {
+		listed := map[string]bool{}
 		for _, m := range st.Printer.Media {
-			if _, ok := ipp.ParseMedia(m); ok && !contains(out, m) {
+			if _, ok := ipp.ParseMedia(m); ok && !listed[m] {
+				listed[m] = true
 				out = append(out, m)
 			}
 		}
