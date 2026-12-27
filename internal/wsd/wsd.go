@@ -83,7 +83,7 @@ func New(rawURL string, opts Options) (*Client, error) {
 		return nil, fmt.Errorf("scanner url %q is not a WSD address", rawURL)
 	}
 	if c.http == nil {
-		c.http = &http.Client{Transport: &http.Transport{
+		c.http = &http.Client{CheckRedirect: sameHost, Transport: &http.Transport{
 			TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
 			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 			ResponseHeaderTimeout: 5 * time.Minute, // a page at high resolution takes a while
@@ -92,6 +92,22 @@ func New(rawURL string, opts Options) (*Client, error) {
 		}}
 	}
 	return c, nil
+}
+
+// maxRedirects is how many redirects a request follows.
+const maxRedirects = 3
+
+// sameHost follows a few redirects on the host a request was sent to, such as
+// from http to https, and refuses any other, so a scanner can't make Platen
+// contact another machine.
+func sameHost(req *http.Request, via []*http.Request) error {
+	if len(via) > maxRedirects {
+		return errors.New("too many redirects")
+	}
+	if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+		return errors.New("the scanner sent a redirect to another host")
+	}
+	return nil
 }
 
 // scanEndpoint returns the address of the scan service, looking it up first
