@@ -17,10 +17,11 @@ var BrowseTypes = []string{"_ipp._tcp", "_ipps._tcp", "_uscan._tcp", "_uscans._t
 
 // Limits on what a browse keeps, whatever the network sends.
 const (
-	maxPacket = 9000
-	maxFound  = 64
-	maxAddrs  = 4
-	maxText   = 32
+	maxPacket   = 9000
+	maxDatagram = 64 << 10
+	maxFound    = 64
+	maxAddrs    = 4
+	maxText     = 32
 )
 
 // Found is a service instance found by Browse.
@@ -43,7 +44,7 @@ type Found struct {
 // than link-local addresses) are ignored, as are goodbyes.
 func Browse(ctx context.Context, conn Conn, group net.Addr, links []netip.Prefix, types []string, wait time.Duration) ([]Found, error) {
 	packets, done := make(chan received, 16), make(chan struct{})
-	go readMessages(conn, slog.Default(), packets, done)
+	go readMessages(conn, links, slog.Default(), packets, done)
 	defer close(done)
 	defer conn.Close()
 
@@ -74,7 +75,7 @@ func Browse(ctx context.Context, conn Conn, group net.Addr, links []netip.Prefix
 			if !ok {
 				return nil, errors.New("mdns: the socket was closed")
 			}
-			if udp, isUDP := p.from.(*net.UDPAddr); p.msg.Response && isUDP && onLink(links, udp.AddrPort().Addr().Unmap()) {
+			if p.msg.Response {
 				b.add(p.msg)
 			}
 		}

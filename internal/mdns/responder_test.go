@@ -1,9 +1,13 @@
 package mdns
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -247,5 +251,72 @@ func TestReadStopsWhenTheResponderIsDone(t *testing.T) {
 	case <-finished:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the reader is stuck handing over a packet nobody takes")
+	}
+}
+
+func TestResponderIgnoresAConflictFromAnotherNetwork(t *testing.T) {
+	conn := newMemConn()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = newTestResponder(conn, 100*time.Millisecond).Run(ctx) }()
+
+	conn.next(t)
+	conn.send(t, &Message{Response: true, Answers: []Record{
+		{Name: "inkjet._ipp._tcp.local", Type: TypeSRV, TTL: 120, Port: 631, Target: "elsewhere.local"},
+	}}, &net.UDPAddr{IP: net.IPv4(10, 9, 9, 9), Port: 5353})
+	for {
+		m, _ := conn.next(t)
+		if !m.Response {
+			continue
+		}
+		if find(m.Answers, "Inkjet._ipp._tcp.local", TypeSRV) == nil {
+			t.Fatalf("a device on another network took the name: %+v", m.Answers)
+		}
+		return
+	}
+}
+
+// winConn reads as a UDP socket does on Windows, where a datagram larger than
+// the buffer is an error.
+type winConn struct{ *memConn }
+
+func (c winConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	select {
+	case pk := <-c.in:
+		if len(pk.data) > len(p) {
+			return 0, nil, errors.New("wsarecvfrom: the message was larger than the buffer")
+		}
+		return copy(p, pk.data), pk.addr, nil
+	case <-c.closed:
+		return 0, nil, net.ErrClosed
+	}
+}
+
+func TestResponderSurvivesTheLargestDatagram(t *testing.T) {
+	conn := newMemConn()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := newTestResponder(conn, time.Millisecond)
+	r.conn = winConn{conn}
+	go func() { _ = r.Run(ctx) }()
+	for range 5 {
+		conn.next(t)
+	}
+	oversized, err := query("platen.local", TypeA).Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.in <- packet{append(oversized, make([]byte, 65507-len(oversized))...), client}
+	conn.send(t, query("Inkjet._ipp._tcp.local", TypeSRV), client)
+	if m, _ := conn.next(t); len(m.Answers) != 1 || m.Answers[0].Type != TypeSRV {
+		t.Fatalf("after an oversized datagram: %+v", m)
+	}
+}
+
+func TestGuardLogsAPanicAndGoesOn(t *testing.T) {
+	var log bytes.Buffer
+	guard(slog.New(slog.NewTextHandler(&log, nil)), func() { panic("broken packet") })
+	if l := log.String(); !strings.Contains(l, "broken packet") || !strings.Contains(l, "responder_test.go") {
+		t.Errorf("log: %s", l)
 	}
 }

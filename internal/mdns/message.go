@@ -29,6 +29,12 @@ const (
 	headerSize    = 12
 	maxNameLength = 255
 	maxPointers   = 16
+
+	// A packet holds at most maxPacket bytes. The busiest networks send some
+	// tens of questions and known answers in one; what claims far more is only
+	// made to be slow to read.
+	maxQuestions = 256
+	maxRecords   = 512
 )
 
 // Message is a DNS message.
@@ -72,10 +78,12 @@ type Record struct {
 // SameName compares names as DNS does: without regard to ASCII case.
 func SameName(a, b string) bool { return strings.EqualFold(a, b) }
 
+var labelEscaper = strings.NewReplacer(`\`, `\\`, `.`, `\.`)
+
 // Join prefixes domain with a single label, such as a service instance name,
 // escaping the dots and backslashes in it.
 func Join(label, domain string) string {
-	return strings.NewReplacer(`\`, `\\`, `.`, `\.`).Replace(label) + "." + domain
+	return labelEscaper.Replace(label) + "." + domain
 }
 
 // labels splits a dotted name into its labels, undoing the escapes.
@@ -230,6 +238,9 @@ func Unpack(b []byte) (*Message, error) {
 	for i := range counts {
 		counts[i] = int(binary.BigEndian.Uint16(b[4+2*i:]))
 	}
+	if counts[0] > maxQuestions || counts[1]+counts[2]+counts[3] > maxRecords {
+		return nil, errors.New("mdns: message has too many questions or records")
+	}
 	u := &unpacker{b: b, off: headerSize}
 	for range counts[0] {
 		name, err := u.name()
@@ -296,7 +307,7 @@ func (u *unpacker) name() (string, error) {
 			if length += c + 1; length > maxNameLength {
 				return "", errors.New("mdns: name is too long")
 			}
-			out = append(out, strings.NewReplacer(`\`, `\\`, `.`, `\.`).Replace(string(u.b[off+1:off+1+c])))
+			out = append(out, labelEscaper.Replace(string(u.b[off+1:off+1+c])))
 			off += 1 + c
 		case 0xC0:
 			if off+2 > len(u.b) {
