@@ -37,6 +37,7 @@ func (r Rect) validate() error {
 func (r Rect) in(b image.Rectangle) image.Rectangle {
 	w, h := float64(b.Dx()), float64(b.Dy())
 	x0, y0 := int(math.Round(r.X*w)), int(math.Round(r.Y*h))
+	x0, y0 = min(x0, b.Dx()-1), min(y0, b.Dy()-1)
 	x1, y1 := int(math.Round((r.X+r.W)*w)), int(math.Round((r.Y+r.H)*h))
 	return image.Rect(x0, y0, max(x1, x0+1), max(y1, y0+1)).Add(b.Min).Intersect(b)
 }
