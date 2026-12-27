@@ -78,6 +78,9 @@ type Scanner struct {
 	// on the glass: a dark 85.6 x 54 mm card, 20 mm from the left edge and
 	// 15 mm from the top, on a white lid.
 	CardJobs []int
+	// PageData holds what the first pages of each job deliver in place of a
+	// picture.
+	PageData [][]byte
 }
 
 type fakeJob struct {
@@ -229,6 +232,10 @@ func (s *Scanner) serve(w http.ResponseWriter, r *http.Request) {
 			job.left--
 			job.sent++
 			w.Header().Set("Content-Type", "image/jpeg")
+			if job.sent <= len(s.PageData) {
+				_, _ = w.Write(s.PageData[job.sent-1])
+				return
+			}
 			if slices.Contains(s.CutPages, job.sent) {
 				_, _ = w.Write(job.page[:len(job.page)/2])
 				return
