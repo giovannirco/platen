@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.0.0-rc.2](https://github.com/giovannirco/platen/releases/tag/v1.0.0-rc.2) — 2026-12-27
+
+The second release candidate for 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)): scanners that speak only WSD, and the fixes of a second security audit. If you run 1.0.0-rc.1, please update. It is a prerelease, so `latest` stays on the newest stable release.
+
+### Security
+
+Found in an audit of everything added since 0.2.1. None of it gives access to documents or gets around a token. Most of it let someone who may print or scan, or a hostile device, stop or slow down Platen.
+
+- Pictures with extreme proportions, crops of very small pages and absurd values reported by a printer could end the process, or block scanning until a restart. They are handled now, and an unexpected failure while printing, scanning or answering an agent ends that request, not Platen.
+- Crafted mDNS packets could keep a processor core busy while Platen announced printers or searched for devices. They are now cheap to read, limited in size, and dropped unread when they come from another network.
+- Sheets, scanner pages, raster documents and printer replies have size limits, and reading a raster document stops when the client goes away.
+- Printers can no longer redirect Platen to another address, and scanners only within the same host.
+- An email refused by the mail server no longer puts the recipient's full address in the log.
+- The MCP tool list, which names the allowed email recipients, is no longer marked as cacheable for everyone.
+
+### Added
+
+- **WSD scanners** ([#63](https://github.com/giovannirco/platen/pull/63), [#28](https://github.com/giovannirco/platen/issues/28)): scanners without eSCL, such as those of Epson's L series, work with `url: "wsd://<address>"`, without AirSane in between. The scanner may be off when Platen starts, and the Devices view finds WSD scanners on the network. It has not been tried on a real scanner yet: see [docs/wsd.md](docs/wsd.md), and please report how it goes.
+- A printer that refuses `ipp://` gets an error that names the `ipps://` address to use ([#62](https://github.com/giovannirco/platen/pull/62)).
+- [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md): printing on the Epson ET-4950 ([#29](https://github.com/giovannirco/platen/issues/29)) and the Epson L3270 ([#28](https://github.com/giovannirco/platen/issues/28)).
+
+### Fixed
+
+- A job canceled from a print dialog while it was still being uploaded was reported as canceled but printed anyway.
+
+### Changed
+
+- A sheet above 360 megapixels (A3 at 1200 dpi is 278) is rendered at a lower resolution that fits, and refused when 300 dpi is still too large.
+- `max_sheets` is applied while a raster document is read, so an oversized job is refused earlier.
+- goipp 1.3.0 and go-pdfium 1.22.0 ([#61](https://github.com/giovannirco/platen/pull/61)).
+
+### Upgrade notes
+
+- Nothing to change in a working configuration. A printer whose configured address answers with a redirect, or a scanner that redirects to another host name, now fails with an error that names the address to configure instead.
+
 ## [1.0.0-rc.1](https://github.com/giovannirco/platen/releases/tag/v1.0.0-rc.1) — 2026-12-21
 
 The release candidate for 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)): everything planned for 1.0.0 is in. It is a prerelease, so `latest` stays on 0.3.0. 1.0.0 follows once people have confirmed it does what they need; reports in issues or in [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md) are very welcome.
