@@ -1,6 +1,7 @@
 package mdns
 
 import (
+	"fmt"
 	"net/netip"
 	"reflect"
 	"strings"
@@ -83,4 +84,69 @@ func TestNameHelpers(t *testing.T) {
 	if got := Join(`HP 4.0 Office`, "_ipp._tcp.local"); got != `HP 4\.0 Office._ipp._tcp.local` {
 		t.Errorf("Join: %s", got)
 	}
+}
+
+func TestUnpackBoundsTheEntriesOfAPacket(t *testing.T) {
+	message := func(questions, answers int) *Message {
+		m := &Message{Response: true}
+		for range questions {
+			m.Questions = append(m.Questions, Question{Name: "a.local", Type: TypePTR})
+		}
+		for range answers {
+			m.Answers = append(m.Answers, Record{Name: "a.local", Type: TypePTR, TTL: 1, Target: "b.local"})
+		}
+		return m
+	}
+	for _, tc := range []struct {
+		questions, answers int
+		ok                 bool
+	}{{maxQuestions, 0, true}, {maxQuestions + 1, 0, false}, {0, maxRecords, true}, {0, maxRecords + 1, false}} {
+		b, err := message(tc.questions, tc.answers).Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Unpack(b); (err == nil) != tc.ok {
+			t.Errorf("%d questions and %d records: %v", tc.questions, tc.answers, err)
+		}
+	}
+	split := message(0, maxRecords)
+	split.Additionals = split.Answers[:1]
+	b, err := split.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Unpack(b); err == nil {
+		t.Error("the sections are not counted together")
+	}
+}
+
+func BenchmarkUnpackManyLabels(b *testing.B) {
+	m := &Message{}
+	name := strings.Repeat("a.", 120) + "local"
+	for i := range 200 {
+		m.Questions = append(m.Questions, Question{Name: fmt.Sprintf("q%d.%s", i, name), Type: TypePTR})
+	}
+	data, err := m.Pack()
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		if _, err := Unpack(data); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func FuzzUnpack(f *testing.F) {
+	m := &Message{Questions: []Question{{Name: "_ipp._tcp.local", Type: TypePTR}}, Answers: []Record{
+		{Name: "a.local", Type: TypeA, Addr: netip.MustParseAddr("192.168.1.2")},
+		{Name: "a.local", Type: TypeSRV, Target: "b.local"},
+		{Name: "a.local", Type: TypeTXT, Text: []string{"a=b"}},
+	}}
+	seed, err := m.Pack()
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed)
+	f.Fuzz(func(_ *testing.T, data []byte) { _, _ = Unpack(data) })
 }

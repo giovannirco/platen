@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"runtime/debug"
 	"slices"
 	"time"
 )
@@ -139,21 +140,24 @@ func (r *Responder) Run(ctx context.Context) error {
 			if !ok {
 				return errors.New("mdns: the socket was closed")
 			}
-			r.answer(p)
+			guard(r.log, func() { r.answer(p) })
 		}
 	}
 }
 
 // read hands the packets received to out until the socket is closed or done is.
 func (r *Responder) read(out chan<- received, done <-chan struct{}) {
-	readMessages(r.conn, r.log, out, done)
+	readMessages(r.conn, r.host.Links, r.log, out, done)
 }
 
 // readMessages hands the messages conn receives to out until the socket is
-// closed or done is. Packets that are not DNS messages are dropped.
-func readMessages(conn Conn, log *slog.Logger, out chan<- received, done <-chan struct{}) {
+// closed or done is. Packets from outside links (other than link-local
+// addresses), larger than maxPacket or that are not DNS messages are dropped.
+// The buffer takes the largest datagram there is: on Windows one that does not
+// fit is an error, which would end the loop.
+func readMessages(conn Conn, links []netip.Prefix, log *slog.Logger, out chan<- received, done <-chan struct{}) {
 	defer close(out)
-	buf := make([]byte, maxPacket)
+	buf := make([]byte, maxDatagram)
 	for {
 		n, from, err := conn.ReadFrom(buf)
 		if err != nil {
@@ -162,8 +166,13 @@ func readMessages(conn Conn, log *slog.Logger, out chan<- received, done <-chan 
 			}
 			return
 		}
-		m, err := Unpack(buf[:n])
-		if err != nil {
+		udp, ok := from.(*net.UDPAddr)
+		if !ok || n > maxPacket || !onLink(links, udp.AddrPort().Addr().Unmap()) {
+			continue
+		}
+		var m *Message
+		guard(log, func() { m, err = Unpack(buf[:n]) })
+		if m == nil || err != nil {
 			continue
 		}
 		select {
@@ -172,6 +181,17 @@ func readMessages(conn Conn, log *slog.Logger, out chan<- received, done <-chan 
 			return
 		}
 	}
+}
+
+// guard runs f and logs a panic in it, so that a packet that trips up the
+// decoder or the answer to it is dropped and Platen goes on.
+func guard(log *slog.Logger, f func()) {
+	defer func() {
+		if p := recover(); p != nil {
+			log.Error("recovered from a panic", "while", "handling an mDNS packet", "panic", p, "stack", string(debug.Stack()))
+		}
+	}()
+	f()
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -302,9 +322,6 @@ func (r *Responder) answer(p received) {
 	if p.msg.Response || len(p.msg.Questions) == 0 {
 		return
 	}
-	if udp, ok := p.from.(*net.UDPAddr); !ok || !r.onLink(udp.AddrPort().Addr().Unmap()) {
-		return
-	}
 	all := r.records()
 	var answers []Record
 	for _, q := range p.msg.Questions {
@@ -354,9 +371,6 @@ func (r *Responder) answer(p received) {
 		r.log.Warn("could not answer an mDNS query", "error", err)
 	}
 }
-
-// onLink reports whether a querier is on the link the services are announced on.
-func (r *Responder) onLink(a netip.Addr) bool { return onLink(r.host.Links, a) }
 
 // onLink reports whether a is a link-local address or on one of links.
 func onLink(links []netip.Prefix, a netip.Addr) bool {
