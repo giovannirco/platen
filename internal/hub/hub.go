@@ -383,6 +383,13 @@ func (h *Hub) Printers(ctx context.Context) []PrinterStatus {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			var failed error
+			defer func() {
+				if failed != nil {
+					out[i] = PrinterStatus{ID: c.ID, Name: c.Name, Default: c.Default, Kind: "ipp", Error: failed.Error(), Summary: fmt.Sprintf("%s: %v", c.Name, failed)}
+				}
+			}()
+			defer h.contain("reading the printer's state", &failed)
 			out[i] = h.printerStatus(ctx, h.printers[c.ID], 5*time.Second)
 		}()
 	}
@@ -631,6 +638,13 @@ func (h *Hub) Scanners(ctx context.Context) []ScannerStatus {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			var failed error
+			defer func() {
+				if failed != nil {
+					out[i] = ScannerStatus{ID: c.ID, Name: c.Name, Default: c.Default, Error: failed.Error(), Summary: fmt.Sprintf("%s: %v", c.Name, failed)}
+				}
+			}()
+			defer h.contain("reading the scanner's state", &failed)
 			out[i] = h.scannerStatus(ctx, h.scanners[c.ID])
 		}()
 	}

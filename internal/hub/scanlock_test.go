@@ -3,24 +3,10 @@ package hub
 import (
 	"image"
 	"testing"
-
-	"github.com/giovannirco/platen/internal/config"
 )
 
-func newBareHub(t *testing.T) *Hub {
-	t.Helper()
-	cfg := config.Default()
-	cfg.Server.DataDir = t.TempDir()
-	h, err := New(cfg, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { h.Close() })
-	return h
-}
-
 func TestAPanicWhileAPageIsAddedReleasesTheScans(t *testing.T) {
-	h := newBareHub(t)
+	h := newBareHub(t, nil)
 	func() {
 		defer func() {
 			if recover() == nil {
