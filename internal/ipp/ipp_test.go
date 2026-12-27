@@ -6,8 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/OpenPrinting/goipp"
 
 	"github.com/giovannirco/platen/internal/ipp"
 	"github.com/giovannirco/platen/internal/testutil"
@@ -141,5 +144,57 @@ func TestUpgradeRequiredSuggestsIPPS(t *testing.T) {
 	_, err = c.PrinterAttributes(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "ipps://") {
 		t.Fatalf("error should suggest ipps://, got %v", err)
+	}
+}
+
+func TestMediaSizesAreBounded(t *testing.T) {
+	for _, bad := range []string{"custom_x_1e300x1e300mm", "custom_x_infx10mm", "custom_x_nanx10mm", "custom_x_10xnanmm", "custom_x_210x300000mm"} {
+		if m, ok := ipp.ParseMedia(bad); ok {
+			t.Errorf("%q parses as %+v", bad, m)
+		}
+	}
+	roll, ok := ipp.ParseMedia("roll_max_36x3600in")
+	if !ok {
+		t.Fatal("a 91 m roll should parse")
+	}
+	if w, h := roll.Pixels(4800); w != 172800 || h != 17280000 {
+		t.Errorf("%dx%d pixels", w, h)
+	}
+}
+
+// answering is a printer that answers every request with the attributes that
+// describe adds.
+func answering(t *testing.T, describe func(*goipp.Message)) *ipp.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m := goipp.NewResponse(goipp.MakeVersion(2, 0), goipp.StatusOk, 1)
+		m.Operation.Add(goipp.MakeAttr("attributes-charset", goipp.TagCharset, goipp.String("utf-8")))
+		m.Operation.Add(goipp.MakeAttr("attributes-natural-language", goipp.TagLanguage, goipp.String("en")))
+		describe(m)
+		w.Header().Set("Content-Type", goipp.ContentType)
+		_ = m.Encode(w)
+	}))
+	t.Cleanup(srv.Close)
+	c, err := ipp.New(srv.URL, ipp.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestResolutionsNoPrinterHasAreIgnored(t *testing.T) {
+	c := answering(t, func(m *goipp.Message) {
+		var values goipp.Values
+		for _, dpi := range []int{-300, 0, 1, 71, 72, 203, 600, 2400, 4800, 4801, 1 << 30} {
+			values.Add(goipp.TagResolution, goipp.Resolution{Xres: dpi, Yres: dpi, Units: goipp.UnitsDpi})
+		}
+		m.Printer.Add(goipp.Attribute{Name: "pwg-raster-document-resolution-supported", Values: values})
+	})
+	p, err := c.PrinterAttributes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{72, 203, 600, 2400, 4800}; !slices.Equal(p.RasterDPI, want) {
+		t.Errorf("resolutions %v, want %v", p.RasterDPI, want)
 	}
 }

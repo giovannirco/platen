@@ -158,6 +158,14 @@ func (c *Client) do(ctx context.Context, name string, msg *goipp.Message, doc io
 	return &out, nil
 }
 
+// Resolutions outside this range are ignored. Fax and draft modes start at 72
+// dpi, label printers use 203 to 600, and photo printers and imagesetters go up
+// to 2400, 2880 and 4800; what claims more or less is a broken answer.
+const (
+	minDPI = 72
+	maxDPI = 4800
+)
+
 // Printer is what a printer reports about itself.
 type Printer struct {
 	Name          string   `json:"name"`
@@ -303,7 +311,7 @@ func parsePrinter(a attrs) *Printer {
 		}
 	}
 	for _, v := range a["pwg-raster-document-resolution-supported"] {
-		if r, ok := v.V.(goipp.Resolution); ok && r.Xres == r.Yres {
+		if r, ok := v.V.(goipp.Resolution); ok && r.Xres == r.Yres && r.Xres >= minDPI && r.Xres <= maxDPI {
 			p.RasterDPI = append(p.RasterDPI, r.Xres)
 		}
 	}
