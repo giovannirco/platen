@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"strings"
 	"time"
@@ -142,8 +141,8 @@ func (j *Job) NextDocument(ctx context.Context) (body io.ReadCloser, contentType
 		return nil, "", fmt.Errorf("fetch scanned page: %w", err)
 	}
 	mediaType, boundary := multipartBoundary(resp.Header.Get("Content-Type"))
-	if resp.StatusCode == http.StatusOK && mediaType == "multipart/related" && boundary != "" {
-		img, err := imagePart(multipart.NewReader(resp.Body, boundary))
+	if resp.StatusCode == http.StatusOK && mediaType == "multipart/related" && boundary != "" && len(boundary) <= maxBoundary {
+		img, err := imagePart(newParts(resp.Body, boundary))
 		if err != nil {
 			resp.Body.Close()
 			return nil, "", fmt.Errorf("fetch scanned page: %w", err)
@@ -182,23 +181,23 @@ func multipartBoundary(contentType string) (mediaType, boundary string) {
 
 // imagePart skips the SOAP envelope of a MTOM/XOP message and returns the
 // part after it, the picture.
-func imagePart(mr *multipart.Reader) (*multipart.Part, error) {
-	root, err := mr.NextPart()
-	if err != nil {
+func imagePart(p *parts) (io.Reader, error) {
+	if err := p.next(); err != nil {
 		return nil, err
 	}
-	raw, err := io.ReadAll(io.LimitReader(root, maxSOAP))
+	raw, err := io.ReadAll(io.LimitReader(p, maxSOAP))
 	if err != nil {
 		return nil, err
 	}
 	if f := parseFault(raw); f != nil {
 		return nil, f
 	}
-	img, err := mr.NextPart()
-	if err != nil {
-		return nil, fmt.Errorf("the answer carries no picture: %w", err)
+	if err := p.next(); err == io.EOF {
+		return nil, errors.New("the answer carries no picture")
+	} else if err != nil {
+		return nil, err
 	}
-	return img, nil
+	return p, nil
 }
 
 // Close ends the job on the scanner, cancelling it when pages are left. It is

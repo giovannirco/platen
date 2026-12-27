@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -186,5 +187,91 @@ func TestABusyScannerIsReportedBusy(t *testing.T) {
 	}
 	if n := strings.Count(strings.Join(fake.Actions, " "), "CreateScanJob"); n < 2 {
 		t.Errorf("the job was asked for %d times; a busy scanner is asked again", n)
+	}
+}
+
+// overriding is the address of a scanner that behaves like fake, except that
+// it answers the SOAP action named action with answer.
+func overriding(t *testing.T, fake *testutil.WSDScanner, action string, answer http.HandlerFunc) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if bytes.Contains(body, []byte("/scan/"+action+"</")) {
+			answer(w, r)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		fake.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/WDP/SCAN"
+}
+
+// retrieved starts a flatbed scan whose RetrieveImage answer is made of
+// chunks, sent one by one, and reads its page.
+func retrieved(t *testing.T, chunks ...string) (string, error) {
+	t.Helper()
+	fake := testutil.NewWSDScanner(t)
+	job, err := newClient(t, overriding(t, fake, "RetrieveImage", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", `multipart/related; boundary=page-boundary; type="application/xop+xml"`)
+		for _, c := range chunks {
+			io.WriteString(w, c)
+			w.(http.Flusher).Flush()
+		}
+	})).Start(context.Background(), escl.Settings{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer job.Close(context.Background())
+	body, _, err := job.NextDocument(context.Background())
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	return string(data), err
+}
+
+func TestThePictureOfAMultipartAnswer(t *testing.T) {
+	const root = "--page-boundary\r\nContent-Type: application/xop+xml\r\n\r\n<a/>"
+	const image = "Content-Type: image/jpeg\r\n\r\n"
+	big := strings.Repeat("JPEG\r\n--page-boundar", 10000)
+	for name, tc := range map[string]struct {
+		chunks []string
+		want   string
+	}{
+		"as the standard has it":        {[]string{root + "\r\n--page-boundary\r\n" + image + "JPEG\r\n--page-boundary--\r\n"}, "JPEG"},
+		"no line end before a boundary": {[]string{root + "--page-boundary\r\n" + image + "JPEG--page-boundary--\r\n"}, "JPEG"},
+		"line feeds only":               {[]string{"--page-boundary\n\n<a/>\n--page-boundary\n\nJPEG\n--page-boundary--"}, "JPEG"},
+		"a preamble and no headers":     {[]string{"\r\nhello\r\n--page-boundary\r\n\r\n<a/>\r\n--page-boundary \r\n\r\nJPEG\r\n--page-boundary--"}, "JPEG"},
+		"a boundary cut in two":         {[]string{root + "\r\n--page-bou", "ndary\r\n" + image + "JPEG\r", "\n--page-", "boundary", "--\r\n"}, "JPEG"},
+		"a big picture":                 {[]string{root + "\r\n--page-boundary\r\n" + image + big + "\r\n--page-boundary--\r\n"}, big},
+		"the boundary's text inside":    {[]string{root + "\r\n--page-boundary\r\n" + image + "JP--page-boundaryEG\r\n--page-boundary--\r\n"}, "JP--page-boundaryEG"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got, err := retrieved(t, tc.chunks...); err != nil || got != tc.want {
+				t.Errorf("%d bytes %.60q, %v; want %d bytes", len(got), got, err, len(tc.want))
+			}
+		})
+	}
+}
+
+func TestABrokenMultipartAnswer(t *testing.T) {
+	const root = "--page-boundary\r\n\r\n<a/>\r\n--page-boundary"
+	for name, tc := range map[string]struct{ answer, error string }{
+		"cut off in the picture": {root + "\r\n\r\nJPEG", "unexpected EOF"},
+		"cut off in the headers": {root + "\r\nContent-Type: image/jp", "unexpected EOF"},
+		"no picture":             {root + "--\r\n", "no picture"},
+		"no boundary at all":     {"hello", "unexpected EOF"},
+		"an endless preamble":    {strings.Repeat("x", 5<<20) + root + "\r\n\r\nJPEG" + "\r\n--page-boundary--", "too long"},
+		"an endless envelope":    {"--page-boundary\r\n\r\n" + strings.Repeat("x", 9<<20) + "\r\n--page-boundary\r\n\r\nJPEG\r\n--page-boundary--", "too long"},
+		"an endless header":      {root + "\r\nX: " + strings.Repeat("x", 1<<20) + "\r\n\r\nJPEG\r\n--page-boundary--", "too long"},
+		"endless headers":        {root + strings.Repeat("\r\nX: y", 10000) + "\r\n\r\nJPEG\r\n--page-boundary--", "too long"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got, err := retrieved(t, tc.answer); err == nil || errors.Is(err, io.EOF) || !strings.Contains(err.Error(), tc.error) {
+				t.Errorf("%d bytes, %v; want an error saying %q", len(got), err, tc.error)
+			}
+		})
 	}
 }
