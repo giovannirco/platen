@@ -67,7 +67,7 @@ func TestDiscoverFindsWSDScanners(t *testing.T) {
 func TestDiscoverHidesConfiguredWSDScanners(t *testing.T) {
 	cfg := config.Default()
 	cfg.Server.DataDir = t.TempDir()
-	cfg.Scanners = []config.Scanner{{ID: "epson", URL: "wsd://192.168.1.40"}, {ID: "explicit", URL: "http://192.168.1.41:80/WSD/SCANNER", Protocol: config.ProtocolWSD}}
+	cfg.Scanners = []config.Scanner{{ID: "epson", URL: "wsd://192.168.1.40"}, {ID: "explicit", URL: "http://192.168.1.41:80/WDP/SCAN", Protocol: config.ProtocolWSD}}
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}

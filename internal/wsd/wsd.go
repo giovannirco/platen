@@ -55,7 +55,7 @@ type Options struct {
 }
 
 // New returns a client for the WS-Scan service at rawURL: the address of the
-// service, such as http://192.168.1.50:80/WSD/SCANNER, or wsd://host[:port],
+// service, such as http://192.168.1.50:80/WDP/SCAN, or wsd://host[:port],
 // whose service is found with a WS-Discovery Probe sent to host (port 3702
 // by default) when it is first needed.
 func New(rawURL string, opts Options) (*Client, error) {

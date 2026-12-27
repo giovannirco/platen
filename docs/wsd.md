@@ -25,11 +25,13 @@ When that does not work (a firewall that blocks UDP 3702, a device that does not
 scanners:
   - id: epson
     name: "Epson L3270"
-    url: "http://192.168.1.50:80/WSD/SCANNER"
+    url: "http://192.168.1.50:80/WDP/SCAN"
     protocol: wsd
 ```
 
-The scan service's address appears in the device's metadata, and sane-airscan's `airscan-discover` prints it. `insecure_tls: true` accepts a self-signed certificate on an `https://` address. A `wsd://` address takes no path.
+That is the address on Epson all-in-ones; other makes use another port and path. It appears in the device's metadata, and sane-airscan's `airscan-discover` prints it. `insecure_tls: true` accepts a self-signed certificate on an `https://` address. A `wsd://` address takes no path.
+
+WSD can be switched off on the device itself. On an Epson, open the printer's web page and check **Services > Protocol > WSD Settings**.
 
 ## Finding it
 

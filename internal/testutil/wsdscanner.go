@@ -19,7 +19,7 @@ import (
 
 // WSDScanner is a fake WS-Scan scanner, modelled on what Epson and HP
 // all-in-ones send: a device metadata service at /WSD/DEVICE, a scan service
-// at /WSD/SCANNER and, with ListenDiscovery, a WS-Discovery responder. Every
+// at /WDP/SCAN and, with ListenDiscovery, a WS-Discovery responder. Every
 // address it hands out names Host, which can't be resolved, so a client has
 // to keep to the address it was given.
 type WSDScanner struct {
@@ -101,7 +101,7 @@ func NewTLSWSDScanner(t *testing.T) *WSDScanner {
 }
 
 // Endpoint is the address of the scan service.
-func (s *WSDScanner) Endpoint() string { return s.URL + "/WSD/SCANNER" }
+func (s *WSDScanner) Endpoint() string { return s.URL + "/WDP/SCAN" }
 
 func (s *WSDScanner) port() string {
 	_, port, _ := net.SplitHostPort(s.Listener.Addr().String())
@@ -197,7 +197,7 @@ func (s *WSDScanner) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/WSD/DEVICE" && action == "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get":
 		s.reply(w, "http://schemas.xmlsoap.org/ws/2004/09/transfer/GetResponse", s.metadata())
-	case r.URL.Path != "/WSD/SCANNER":
+	case r.URL.Path != "/WDP/SCAN":
 		http.NotFound(w, r)
 	case strings.HasSuffix(action, "/scan/GetScannerElements"):
 		s.reply(w, scanNS+"/GetScannerElementsResponse", s.elements(body))
@@ -244,7 +244,7 @@ func (s *WSDScanner) fault(w http.ResponseWriter, subcode string) {
 
 func (s *WSDScanner) metadata() string {
 	hostPort := net.JoinHostPort(s.Host, s.port())
-	scanner := `<wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WSD/SCANNER</wsa:Address></wsa:EndpointReference><wsdp:Types>wscn:ScannerServiceType</wsdp:Types><wsdp:ServiceId>uri:scanner</wsdp:ServiceId></wsdp:Hosted>`
+	scanner := `<wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WDP/SCAN</wsa:Address></wsa:EndpointReference><wsdp:Types>wscn:ScannerServiceType</wsdp:Types><wsdp:ServiceId>uri:scanner</wsdp:ServiceId></wsdp:Hosted>`
 	if s.NoScanService {
 		scanner = ""
 	}
@@ -252,7 +252,7 @@ func (s *WSDScanner) metadata() string {
 <mex:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/ThisModel"><wsdp:ThisModel><wsdp:Manufacturer>EPSON</wsdp:Manufacturer><wsdp:ModelName>L3270 Series</wsdp:ModelName></wsdp:ThisModel></mex:MetadataSection>
 <mex:MetadataSection Dialect="http://schemas.xmlsoap.org/ws/2006/02/devprof/Relationship"><wsdp:Relationship Type="http://schemas.xmlsoap.org/ws/2006/02/devprof/host">
 <wsdp:Host><wsa:EndpointReference><wsa:Address>urn:uuid:cfe92100-67c4-11d4-a45f-ac1826000001</wsa:Address></wsa:EndpointReference><wsdp:Types>wsdp:Device</wsdp:Types></wsdp:Host>
-<wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WSD/PRINTER</wsa:Address></wsa:EndpointReference><wsdp:Types>wprt:PrinterServiceType</wsdp:Types><wsdp:ServiceId>uri:printer</wsdp:ServiceId></wsdp:Hosted>
+<wsdp:Hosted><wsa:EndpointReference><wsa:Address>http://` + hostPort + `/WDP/PRINT</wsa:Address></wsa:EndpointReference><wsdp:Types>wprt:PrinterServiceType</wsdp:Types><wsdp:ServiceId>uri:printer</wsdp:ServiceId></wsdp:Hosted>
 ` + scanner + `
 </wsdp:Relationship></mex:MetadataSection>
 </mex:Metadata>`
