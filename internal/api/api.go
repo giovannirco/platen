@@ -564,6 +564,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "busy", err.Error())
 	case errors.Is(err, context.Canceled):
 		writeError(w, 499, "canceled", "the request was canceled")
+	case errors.Is(err, hub.ErrEmailFailed):
+		writeError(w, http.StatusBadGateway, "device_error", err.Error())
 	default:
 		s.log.Warn("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		writeError(w, http.StatusBadGateway, "device_error", err.Error())
