@@ -48,6 +48,35 @@ The release candidate for 1.0.0 ([#36](https://github.com/giovannirco/platen/iss
 
 - Nothing to change in an existing configuration. `presets` is empty until configured.
 
+## [0.3.1](https://github.com/giovannirco/platen/releases/tag/v0.3.1) — 2026-12-27
+
+Security and stability fixes for 0.3.0, the same ones as in 1.0.0-rc.2, without its new features. If you run 0.3.0, please update.
+
+### Security
+
+Found in an audit of everything added since 0.2.1. None of it gives access to documents or gets around a token. Most of it let someone who may print or scan, or a hostile device, stop or slow down Platen.
+
+- Pictures with extreme proportions, crops of very small pages and absurd values reported by a printer could end the process, or block scanning until a restart. They are handled now, and an unexpected failure while printing, scanning or answering an agent ends that request, not Platen.
+- Crafted mDNS packets could keep a processor core busy while Platen announced printers or searched for devices. They are now cheap to read, limited in size, and dropped unread when they come from another network.
+- Sheets, scanner pages, raster documents and printer replies have size limits, and reading a raster document stops when the client goes away.
+- Printers can no longer redirect Platen to another address, and scanners only within the same host.
+- An email refused by the mail server no longer puts the recipient's full address in the log.
+- The MCP tool list, which names the allowed email recipients, is no longer marked as cacheable for everyone.
+
+### Fixed
+
+- A job canceled from a print dialog while it was still being uploaded was reported as canceled but printed anyway.
+- A printer that refuses `ipp://` gets an error that names the `ipps://` address to use.
+
+### Changed
+
+- A sheet above 360 megapixels (A3 at 1200 dpi is 278) is rendered at a lower resolution that fits, and refused when 300 dpi is still too large.
+- `max_sheets` is applied while a raster document is read, so an oversized job is refused earlier.
+
+### Upgrade notes
+
+- Nothing to change in a working configuration. A printer whose configured address answers with a redirect, or a scanner that redirects to another host name, now fails with an error that names the address to configure instead.
+
 ## [0.3.0](https://github.com/giovannirco/platen/releases/tag/v0.3.0) — 2026-12-21
 
 The first half of the road to 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)). Reports from real devices are very welcome, in issues or in [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md).
