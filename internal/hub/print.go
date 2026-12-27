@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -118,13 +119,26 @@ const maxPicturePixels = 100_000_000
 
 // decodedPixels is the size of a picture as decoding it costs: pictures with
 // 16 bits per channel take twice the memory and count twice.
-func decodedPixels(cfg image.Config) int {
-	px := cfg.Width * cfg.Height
+func decodedPixels(cfg image.Config) int64 {
+	px := pixelCount(cfg.Width, cfg.Height)
 	switch cfg.ColorModel {
 	case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
+		if px > math.MaxInt64/2 {
+			return math.MaxInt64
+		}
 		px *= 2
 	}
 	return px
+}
+
+// pixelCount multiplies the sides of a picture without overflowing, also where
+// an int has 32 bits. A size too large to count, or a side that has already
+// overflowed, gives the largest number, which every limit refuses.
+func pixelCount(w, h int) int64 {
+	if w < 0 || h < 0 || h > 0 && int64(w) > math.MaxInt64/int64(h) {
+		return math.MaxInt64
+	}
+	return int64(w) * int64(h)
 }
 
 func (e *ConfirmationRequired) Error() string {
