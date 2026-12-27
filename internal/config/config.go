@@ -339,7 +339,9 @@ func (s *Scanner) validateURL(i int) []error {
 	default:
 		errs = append(errs, fmt.Errorf("scanners[%d].protocol %q: use escl or wsd", i, s.Protocol))
 	}
-	s.URL = strings.TrimRight(s.URL, "/")
+	if wsd || s.Protocol != ProtocolWSD {
+		s.URL = strings.TrimRight(s.URL, "/")
+	}
 	return errs
 }
 
