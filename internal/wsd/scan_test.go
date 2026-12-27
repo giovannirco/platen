@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/giovannirco/platen/internal/escl"
 	"github.com/giovannirco/platen/internal/testutil"
@@ -273,5 +274,80 @@ func TestABrokenMultipartAnswer(t *testing.T) {
 				t.Errorf("%d bytes, %v; want an error saying %q", len(got), err, tc.error)
 			}
 		})
+	}
+}
+
+func TestAFlatbedScanInterruptedMidPageIsCancelled(t *testing.T) {
+	fake := testutil.NewWSDScanner(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	job, err := newClient(t, overriding(t, fake, "RetrieveImage", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "multipart/related; boundary=xx")
+		io.WriteString(w, "--xx\r\n\r\n<a/>\r\n--xx\r\n\r\n"+strings.Repeat("J", 100000))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})).Start(ctx, escl.Settings{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _, err := job.NextDocument(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(body, make([]byte, 50000)); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if _, err := io.ReadAll(body); err == nil {
+		t.Fatal("the page ended although the scan was given up")
+	}
+	body.Close()
+	job.Close(context.WithoutCancel(ctx))
+	if !slices.Equal(fake.Cancelled, []string{"1"}) {
+		t.Errorf("cancelled jobs %v, want [1]", fake.Cancelled)
+	}
+}
+
+func TestClosingAJobGivesUpOnAScannerThatHangs(t *testing.T) {
+	t.Parallel()
+	fake := testutil.NewWSDScanner(t)
+	job, err := newClient(t, overriding(t, fake, "CancelJob", func(w http.ResponseWriter, r *http.Request) {
+		for r.Context().Err() == nil {
+			io.WriteString(w, " ")
+			w.(http.Flusher).Flush()
+			time.Sleep(100 * time.Millisecond)
+		}
+	})).Start(context.Background(), escl.Settings{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	closed := make(chan struct{})
+	go func() {
+		job.Close(ctx)
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(20 * time.Second):
+		t.Fatal("Close still waits for the scanner after 20 seconds")
+	}
+}
+
+func TestClosingAJobDoesNotLookForTheScannerAgain(t *testing.T) {
+	fake := testutil.NewWSDScanner(t)
+	ctx := context.Background()
+	job, err := newClient(t, wsdURL(fake.ListenDiscovery(t))).Start(ctx, escl.Settings{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Close()
+	if _, _, err := job.NextDocument(ctx); err == nil {
+		t.Fatal("a scanner that is gone delivered a page")
+	}
+	job.Close(ctx)
+	if n := fake.Probes(); n != 1 {
+		t.Errorf("%d probes, want one: closing a job is not worth looking for its scanner", n)
 	}
 }
