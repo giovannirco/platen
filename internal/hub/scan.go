@@ -175,12 +175,10 @@ func (h *Hub) StartScan(ctx context.Context, req ScanRequest) (*store.Scan, erro
 	dev.scanning.Store(true)
 	defer dev.scanning.Store(false)
 
-	h.scanMu.Lock()
-	sc, err := h.store.CreateScan(store.Scan{
+	sc, err := h.createScan(store.Scan{
 		Scanner: dev.cfg.ID, Title: strings.TrimSpace(req.Title), Source: req.Source, Duplex: settings.Duplex, Color: req.Color,
 		DPI: req.Resolution, Paper: req.Paper, SkipBlank: req.SkipBlank, Adjust: req.Adjust, Via: req.Via,
 	})
-	h.scanMu.Unlock()
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +189,12 @@ func (h *Hub) StartScan(ctx context.Context, req ScanRequest) (*store.Scan, erro
 		return nil, err
 	}
 	return sc, nil
+}
+
+func (h *Hub) createScan(sc store.Scan) (*store.Scan, error) {
+	h.scanMu.Lock()
+	defer h.scanMu.Unlock()
+	return h.store.CreateScan(sc)
 }
 
 // ScanNextPage adds a page to an open scan, with the settings it was started with.
@@ -276,26 +280,11 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 			}
 			continue
 		}
-		// A scan takes seconds, and the person may rename the document or remove
-		// a page meanwhile. The page is therefore added to the scan as it is on
-		// disk now, not to the copy read before the scanner started.
-		h.scanMu.Lock()
-		cur, err := h.store.Scan(sc.ID)
-		if err == nil {
-			var page *store.ScanPage
-			page, err = h.store.AddPage(cur, data, cfg.Width, cfg.Height)
-			adj := imageadjust.Settings{}
-			if cur.Adjust != nil {
-				adj = *cur.Adjust
-			}
-			if settings.Duplex && dev.cfg.RotateBackSides && back {
-				adj.Rotate = (adj.Rotate + 180) % 360
-			}
-			if err == nil && !adj.IsZero() {
-				err = h.adjustPageLocked(cur, page.ID, adj)
-			}
+		turn := 0
+		if settings.Duplex && dev.cfg.RotateBackSides && back {
+			turn = 180
 		}
-		h.scanMu.Unlock()
+		cur, err := h.addPage(sc, data, cfg, turn)
 		if errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("%w: scan %q was deleted while its next page was scanned", ErrNotFound, sc.ID)
 		}
@@ -316,6 +305,34 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 		return fmt.Errorf("every page the scanner delivered was blank (%d skipped)", skipped)
 	}
 	return nil
+}
+
+// addPage adds a scanned page to a scan, turned and with the scan's adjustment.
+// A scan takes seconds, and the person may rename the document or remove a page
+// meanwhile. The page is therefore added to the scan as it is on disk now, not
+// to the copy read before the scanner started.
+func (h *Hub) addPage(sc *store.Scan, data []byte, cfg image.Config, turn int) (*store.Scan, error) {
+	h.scanMu.Lock()
+	defer h.scanMu.Unlock()
+	cur, err := h.store.Scan(sc.ID)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.store.AddPage(cur, data, cfg.Width, cfg.Height)
+	if err != nil {
+		return nil, err
+	}
+	adj := imageadjust.Settings{}
+	if cur.Adjust != nil {
+		adj = *cur.Adjust
+	}
+	adj.Rotate = (adj.Rotate + turn) % 360
+	if !adj.IsZero() {
+		if err := h.adjustPageLocked(cur, page.ID, adj); err != nil {
+			return nil, err
+		}
+	}
+	return cur, nil
 }
 
 // isBlank decodes a scanned page and tells whether it is nearly empty. A page
@@ -623,9 +640,7 @@ func (h *Hub) PageImage(id, pageID string, maxSide int) ([]byte, error) {
 // before any adjustment: the picture a crop is drawn on. maxSide works as
 // in PageImage.
 func (h *Hub) OriginalPageImage(id, pageID string, maxSide int) ([]byte, error) {
-	h.scanMu.Lock()
-	data, err := h.originalPageLocked(id, pageID)
-	h.scanMu.Unlock()
+	data, err := h.originalPage(id, pageID)
 	if err != nil || maxSide <= 0 {
 		return data, err
 	}
@@ -643,7 +658,9 @@ func (h *Hub) OriginalPageImage(id, pageID string, maxSide int) ([]byte, error) 
 	return buf.Bytes(), nil
 }
 
-func (h *Hub) originalPageLocked(id, pageID string) ([]byte, error) {
+func (h *Hub) originalPage(id, pageID string) ([]byte, error) {
+	h.scanMu.Lock()
+	defer h.scanMu.Unlock()
 	sc, err := h.Scan(id)
 	if err != nil {
 		return nil, err

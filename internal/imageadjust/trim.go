@@ -28,6 +28,9 @@ func TrimBounds(img image.Image) image.Rectangle { return trimBounds(img) }
 // there is no border to cut and the whole image is returned.
 func trimBounds(img image.Image) image.Rectangle {
 	b := img.Bounds()
+	if b.Empty() {
+		return b
+	}
 	small, k := lumaThumb(img, trimSide)
 	w, h := small.Bounds().Dx(), small.Bounds().Dy()
 	bg := edgeTone(small)
