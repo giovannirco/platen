@@ -38,15 +38,30 @@ func New(baseURL string, opts Options) (*Client, error) {
 	}
 	c := &Client{base: strings.TrimRight(baseURL, "/"), http: opts.HTTPClient}
 	if c.http == nil {
-		c.http = &http.Client{Transport: &http.Transport{
-			TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
-			ResponseHeaderTimeout: 5 * time.Minute, // a page at high resolution takes a while
-			MaxIdleConns:          2,
-			IdleConnTimeout:       30 * time.Second,
-		}}
+		c.http = &http.Client{
+			Transport: &http.Transport{
+				TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
+				DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+				ResponseHeaderTimeout: 5 * time.Minute, // a page at high resolution takes a while
+				MaxIdleConns:          2,
+				IdleConnTimeout:       30 * time.Second,
+			},
+			CheckRedirect: checkRedirect,
+		}
 	}
 	return c, nil
+}
+
+// checkRedirect follows a scanner only to itself. Some send plain HTTP to HTTPS
+// on another port of the same host.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+		return fmt.Errorf("the scanner redirects to %.200s, another host, which Platen does not follow; if that is the scanner, use its address", req.URL.Redacted())
+	}
+	return nil
 }
 
 // InputCaps describes one input (flatbed, feeder side).
