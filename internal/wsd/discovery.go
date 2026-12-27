@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,6 +36,9 @@ type Found struct {
 	Endpoint string
 	// XAddrs are the addresses of the device's metadata.
 	XAddrs []string
+
+	// scanner is set when the device lists the scanner type.
+	scanner bool
 }
 
 const nsDiscovery = "http://schemas.xmlsoap.org/ws/2005/04/discovery"
@@ -51,9 +55,9 @@ func probe(id string) []byte {
 }
 
 // parseMatches reads the devices in a ProbeMatches message that answers the
-// probe with message id id: the scanners, or with printers also the printers,
-// since some all-in-ones list only their printer type.
-func parseMatches(raw []byte, id string, printers bool) []Found {
+// probe with message id id: the scanners, and the printers, which may be
+// all-in-ones that leave their scanner type out.
+func parseMatches(raw []byte, id string) []Found {
 	var x struct {
 		Action    string `xml:"Header>Action"`
 		RelatesTo string `xml:"Header>RelatesTo"`
@@ -68,20 +72,21 @@ func parseMatches(raw []byte, id string, printers bool) []Found {
 	}
 	var out []Found
 	for _, m := range x.Matches {
-		wanted := false
+		printer := false
+		f := Found{Endpoint: strings.TrimSpace(m.Endpoint)}
 		for _, t := range strings.Fields(m.Types) {
 			if _, local, ok := strings.Cut(t, ":"); ok {
 				t = local
 			}
-			wanted = wanted || t == "ScanDeviceType" || printers && t == "PrintDeviceType"
+			f.scanner = f.scanner || t == "ScanDeviceType"
+			printer = printer || t == "PrintDeviceType"
 		}
-		f := Found{Endpoint: strings.TrimSpace(m.Endpoint)}
 		for _, a := range strings.Fields(m.XAddrs) {
 			if len(a) <= maxXAddr && len(f.XAddrs) < maxXAddrs {
 				f.XAddrs = append(f.XAddrs, a)
 			}
 		}
-		if wanted && f.Endpoint != "" && len(f.XAddrs) > 0 {
+		if (f.scanner || printer) && f.Endpoint != "" && len(f.XAddrs) > 0 {
 			out = append(out, f)
 		}
 	}
@@ -99,11 +104,24 @@ type datagram struct {
 // Answers to other probes, datagrams above 8 KiB and devices that are not
 // scanners are ignored. Probe closes conn.
 func Probe(ctx context.Context, conn net.PacketConn, to net.Addr, accept func(netip.Addr) bool, wait time.Duration, limit int) ([]Found, error) {
-	return probeFor(ctx, conn, to, accept, wait, limit, false)
+	out, seen := []Found{}, map[string]bool{}
+	err := probeUDP(ctx, conn, messageID(), to, accept, wait, func(f Found) bool {
+		if f.scanner && !seen[f.Endpoint] {
+			seen[f.Endpoint] = true
+			out = append(out, f)
+		}
+		return len(out) == limit
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
-// probeFor is Probe, also keeping printers when printers is set.
-func probeFor(ctx context.Context, conn net.PacketConn, to net.Addr, accept func(netip.Addr) bool, wait time.Duration, limit int, printers bool) ([]Found, error) {
+// probeUDP sends the Probe with message id id every second and hands each
+// scanner and printer that answers it to found, until found returns true or
+// wait passes. It closes conn.
+func probeUDP(ctx context.Context, conn net.PacketConn, id string, to net.Addr, accept func(netip.Addr) bool, wait time.Duration, found func(Found) bool) error {
 	defer conn.Close()
 	packets, done := make(chan datagram, 16), make(chan struct{})
 	defer close(done)
@@ -125,27 +143,24 @@ func probeFor(ctx context.Context, conn net.PacketConn, to net.Addr, accept func
 			}
 		}
 	}()
-	id := messageID()
 	msg := probe(id)
 	if _, err := conn.WriteTo(msg, to); err != nil {
-		return nil, fmt.Errorf("send WS-Discovery probe: %w", err)
+		return fmt.Errorf("send WS-Discovery probe: %w", err)
 	}
 	deadline, again := time.NewTimer(wait), time.NewTicker(time.Second)
 	defer deadline.Stop()
 	defer again.Stop()
-	out := []Found{}
-	seen := map[string]bool{}
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ctx.Err()
 		case <-deadline.C:
-			return out, nil
+			return nil
 		case <-again.C:
 			_, _ = conn.WriteTo(msg, to)
 		case p, ok := <-packets:
 			if !ok {
-				return nil, errors.New("wsd: the socket was closed")
+				return errors.New("wsd: the socket was closed")
 			}
 			udp, isUDP := p.from.(*net.UDPAddr)
 			if !isUDP {
@@ -155,29 +170,58 @@ func probeFor(ctx context.Context, conn net.PacketConn, to net.Addr, accept func
 			if !accept(from) {
 				continue
 			}
-			for _, f := range parseMatches(p.data, id, printers) {
-				if seen[f.Endpoint] {
-					continue
-				}
-				seen[f.Endpoint] = true
+			for _, f := range parseMatches(p.data, id) {
 				f.Addr = from
-				out = append(out, f)
-				if len(out) == limit {
-					return out, nil
+				if found(f) {
+					return nil
 				}
 			}
 		}
 	}
 }
 
-// resolveWait is how long a scanner configured as wsd://host has to answer.
-const resolveWait = 3 * time.Second
+// probeHTTP posts the Probe with message id id to the device over HTTP, on
+// port 80, and hands what it answers to found. It reaches devices whose UDP
+// answers get lost, such as those that answer from another port than the one
+// asked, which a container's network drops.
+func (c *Client) probeHTTP(ctx context.Context, id string, found func(Found) bool) error {
+	target, _ := c.pin("http://device/StableWSDiscoveryEndpoint/schemas-xmlsoap-org_ws_2005_04_discovery")
+	resp, err := c.send(ctx, target, probe(id))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSOAP))
+	if err != nil {
+		return err
+	}
+	for _, f := range parseMatches(raw, id) {
+		if found(f) {
+			break
+		}
+	}
+	return nil
+}
+
+const (
+	// resolveWait is how long a scanner configured as wsd://host has to
+	// answer a Probe.
+	resolveWait = 3 * time.Second
+	// metadataWait bounds one request for a device's metadata, and
+	// resolveLimit the whole search.
+	metadataWait = 10 * time.Second
+	resolveLimit = 30 * time.Second
+	// maxDevices bounds the devices behind one address that are looked at.
+	maxDevices = 8
+)
 
 // resolve finds the scan service of the scanner at c.host: a Probe sent to
-// it, then a metadata Get to the address it answers with. A device that lists
-// only a printer type is asked too: its metadata tells whether it hosts a scan
-// service, as sane-airscan does. Both addresses are pinned to c.host.
+// it over UDP and HTTP at once, then a metadata Get to the address it answers
+// with. A device that lists only a printer type is asked last, since only its
+// metadata tells whether it scans too. Every address is pinned to c.host.
 func (c *Client) resolve(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, resolveLimit)
+	defer cancel()
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", c.host)
 	if err != nil || len(ips) == 0 {
 		return "", fmt.Errorf("find %s: %w", c.host, err)
@@ -191,20 +235,78 @@ func (c *Client) resolve(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find the scanner: %w", err)
 	}
-	found, err := probeFor(ctx, conn, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(c.discoveryPort))), func(a netip.Addr) bool { return a == ip }, resolveWait, 1, true)
-	if err != nil {
+
+	id, devices := messageID(), make(chan Found)
+	found := func(f Found) bool {
+		select {
+		case devices <- f:
+			return false
+		case <-ctx.Done():
+			return true
+		}
+	}
+	var probes sync.WaitGroup
+	var unsent error
+	probes.Go(func() {
+		to := net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(c.discoveryPort)))
+		unsent = probeUDP(ctx, conn, id, to, func(a netip.Addr) bool { return a == ip }, resolveWait, found)
+	})
+	probes.Go(func() {
+		ctx, cancel := context.WithTimeout(ctx, resolveWait)
+		defer cancel()
+		_ = c.probeHTTP(ctx, id, found)
+	})
+	go func() {
+		probes.Wait()
+		close(devices)
+	}()
+
+	var printers []Found
+	var errs []error
+	seen := map[string]bool{}
+	for f := range devices {
+		if seen[f.Endpoint] || len(seen) == maxDevices {
+			continue
+		}
+		seen[f.Endpoint] = true
+		if !f.scanner {
+			printers = append(printers, f)
+			continue
+		}
+		endpoint, err := c.hostedScanner(ctx, f)
+		if err == nil {
+			return endpoint, nil
+		}
+		errs = append(errs, err)
+	}
+	for _, f := range printers {
+		endpoint, err := c.hostedScanner(ctx, f)
+		if err == nil {
+			return endpoint, nil
+		}
+		errs = append(errs, err)
+	}
+	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("find the scanner: %w", err)
 	}
-	if len(found) == 0 {
-		return "", fmt.Errorf("%s did not answer a WS-Discovery probe on UDP port %d (is it switched on?)", c.host, c.discoveryPort)
+	if len(errs) == 0 && unsent != nil {
+		return "", fmt.Errorf("find the scanner: %w", unsent)
 	}
+	if len(errs) == 0 {
+		return "", fmt.Errorf("%s did not answer a WS-Discovery probe on UDP port %d or over HTTP (is it switched on, and WSD with it?)", c.host, c.discoveryPort)
+	}
+	return "", errors.Join(errs...)
+}
+
+// hostedScanner returns the scan service device f names in its metadata.
+func (c *Client) hostedScanner(ctx context.Context, f Found) (string, error) {
 	var errs []error
-	for _, xaddr := range found[0].XAddrs {
+	for _, xaddr := range f.XAddrs {
 		metadata, ok := c.pin(xaddr)
 		if !ok {
 			continue
 		}
-		endpoint, err := c.scanService(ctx, metadata, found[0].Endpoint)
+		endpoint, err := c.scanService(ctx, metadata, f.Endpoint)
 		if err == nil {
 			return endpoint, nil
 		}
@@ -237,6 +339,8 @@ func (c *Client) pin(raw string) (string, bool) {
 // scanService reads the device metadata at metadata and returns the address
 // of its hosted scan service, pinned to c.host.
 func (c *Client) scanService(ctx context.Context, metadata, device string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, metadataWait)
+	defer cancel()
 	resp, err := c.post(ctx, metadata, device, "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get", "")
 	if err != nil {
 		return "", fmt.Errorf("read the scanner's metadata: %w", err)

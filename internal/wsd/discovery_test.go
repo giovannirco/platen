@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -160,12 +161,15 @@ func TestTheScanServiceIsLookedUpAgainAfterAFailure(t *testing.T) {
 	}
 	fake.Close()
 	for range 2 {
+		if fake.Probes() != 1 {
+			t.Errorf("%d probes before the scanner stopped answering, want one", fake.Probes())
+		}
 		if _, err := c.Status(context.Background()); err == nil {
 			t.Fatal("a scanner that is gone answered")
 		}
 	}
-	if fake.Probes() != 2 {
-		t.Errorf("%d probes; after the scanner stopped answering it is looked for again", fake.Probes())
+	if fake.Probes() < 2 {
+		t.Error("the scanner was not looked for again after it stopped answering")
 	}
 }
 
@@ -181,7 +185,6 @@ func TestWSDAddressesTakeNoPath(t *testing.T) {
 }
 
 func TestAConfiguredScannerIsKnownByItsMetadata(t *testing.T) {
-	// Some all-in-ones list only their printer type in a ProbeMatch.
 	fake := testutil.NewWSDScanner(t)
 	fake.ProbeTypes = "wsdp:Device wprt:PrintDeviceType"
 	if _, err := newClient(t, wsdURL(fake.ListenDiscovery(t))).Capabilities(context.Background()); err != nil {
@@ -192,5 +195,84 @@ func TestAConfiguredScannerIsKnownByItsMetadata(t *testing.T) {
 	printer.ProbeTypes, printer.NoScanService = "wsdp:Device wprt:PrintDeviceType", true
 	if _, err := newClient(t, wsdURL(printer.ListenDiscovery(t))).Capabilities(context.Background()); err == nil || !strings.Contains(err.Error(), "no scan service") {
 		t.Fatalf("a printer without a scanner: %v", err)
+	}
+}
+
+// onPort80 is an HTTP client for which the device at 127.0.0.1 port 80 is srv.
+func onPort80(srv net.Listener) *http.Client {
+	return &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == "127.0.0.1:80" {
+			addr = srv.Addr().String()
+		}
+		return new(net.Dialer).DialContext(ctx, network, addr)
+	}}}
+}
+
+func TestAScannerWhoseUDPAnswersAreLostIsFoundOverHTTP(t *testing.T) {
+	fake := testutil.NewWSDScanner(t)
+	fake.SetSilent(true)
+	c, err := wsd.New(wsdURL(fake.ListenDiscovery(t)), wsd.Options{HTTPClient: onPort80(fake.Listener)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := c.Capabilities(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if waited := time.Since(start); waited > 2500*time.Millisecond {
+		t.Errorf("found after %v; the answer over HTTP should not wait for UDP", waited)
+	}
+	if want := []string{"Probe", "Get", "GetScannerElements"}; !slices.Equal(fake.Actions, want) {
+		t.Errorf("requests %v, want %v", fake.Actions, want)
+	}
+}
+
+func TestAnHTTPProbeThatHangsDoesNotHoldUpTheAnswer(t *testing.T) {
+	t.Parallel()
+	hanging := listenTCP(t)
+	c, err := wsd.New(wsdURL(responder(t)), wsd.Options{HTTPClient: onPort80(hanging)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := c.Capabilities(context.Background()); err == nil || !strings.Contains(err.Error(), "did not answer") {
+		t.Errorf("a device that answers nothing: %v", err)
+	}
+	if waited := time.Since(start); waited > 10*time.Second {
+		t.Errorf("gave up after %v", waited)
+	}
+}
+
+// listenTCP accepts connections and never answers.
+func listenTCP(t *testing.T) net.Listener {
+	t.Helper()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	return l
+}
+
+func TestAScannerIsPreferredToAPrinterThatAnswersFirst(t *testing.T) {
+	fake, printer := testutil.NewWSDScanner(t), testutil.NewWSDScanner(t)
+	printer.ProbeTypes, printer.NoScanService = "wsdp:Device wprt:PrintDeviceType", true
+	first := strings.ReplaceAll(printer.ProbeMatch("RELATES"), "ac1826000001", "ac1826000002")
+	c := newClient(t, wsdURL(responder(t, first, fake.ProbeMatch("RELATES"))))
+	if _, err := c.Capabilities(context.Background()); err != nil {
+		t.Fatalf("a printer answered before the scanner: %v", err)
+	}
+	if len(printer.Actions) != 0 {
+		t.Errorf("the printer was asked %v although a scanner answered", printer.Actions)
+	}
+}
+
+func TestASecondScannerIsTriedWhenTheFirstHasNoScanService(t *testing.T) {
+	fake, broken := testutil.NewWSDScanner(t), testutil.NewWSDScanner(t)
+	broken.NoScanService = true
+	first := strings.ReplaceAll(broken.ProbeMatch("RELATES"), "ac1826000001", "ac1826000002")
+	c := newClient(t, wsdURL(responder(t, first, fake.ProbeMatch("RELATES"))))
+	if _, err := c.Capabilities(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }

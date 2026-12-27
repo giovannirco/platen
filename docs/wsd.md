@@ -17,9 +17,9 @@ scanners:
     url: "wsd://192.168.1.50"
 ```
 
-Platen asks that address where its scan service is (a WS-Discovery Probe sent straight to the device on UDP port 3702, then a metadata request), the first time the scanner is used, and again after the scanner could not be reached. So the scanner does not have to be on when Platen starts. Only the configured address is contacted: the port and path the device names are kept, its host name is replaced by the configured address.
+Platen asks that address where its scan service is (a WS-Discovery Probe sent straight to the device, on UDP port 3702 and over HTTP on port 80, then a metadata request), the first time the scanner is used, and again after the scanner could not be reached. So the scanner does not have to be on when Platen starts. Only the configured address is contacted: the port and path the device names are kept, its host name is replaced by the configured address.
 
-When that does not work (a firewall that blocks UDP 3702, a device that does not answer a Probe sent to it), give the scan service's address yourself and say it is WSD:
+When that does not work (a firewall in between, a device that does not answer a Probe sent to it), give the scan service's address yourself and say it is WSD:
 
 ```yaml
 scanners:
