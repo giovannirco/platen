@@ -276,3 +276,14 @@ func TestASecondScannerIsTriedWhenTheFirstHasNoScanService(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestALongScanServiceAddressIsIgnored(t *testing.T) {
+	fake := testutil.NewWSDScanner(t)
+	srv := device(t, http.StatusOK, `<Envelope><Body><Metadata><MetadataSection><Relationship><Hosted><EndpointReference><Address>http://x/`+
+		strings.Repeat("a", 100000)+`</Address></EndpointReference><Types>ScannerServiceType</Types></Hosted></Relationship></MetadataSection></Metadata></Body></Envelope>`)
+	match := regexp.MustCompile(`<wsd:XAddrs>[^<]*</wsd:XAddrs>`).ReplaceAllString(fake.ProbeMatch("RELATES"), "<wsd:XAddrs>"+srv+"</wsd:XAddrs>")
+	_, err := newClient(t, wsdURL(responder(t, match))).Capabilities(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "names no scan service") {
+		t.Errorf("an address of 100,000 characters: %.200v", err)
+	}
+}

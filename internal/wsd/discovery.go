@@ -367,7 +367,10 @@ func (c *Client) scanService(ctx context.Context, metadata, device string) (stri
 			continue
 		}
 		for _, a := range h.Addresses {
-			if endpoint, ok := c.pin(strings.TrimSpace(a)); ok {
+			if a = strings.TrimSpace(a); len(a) > maxXAddr {
+				continue
+			}
+			if endpoint, ok := c.pin(a); ok {
 				return endpoint, nil
 			}
 		}
