@@ -170,7 +170,7 @@ func TestTheScanServiceIsLookedUpAgainAfterAFailure(t *testing.T) {
 }
 
 func TestWSDAddressesTakeNoPath(t *testing.T) {
-	for _, u := range []string{"wsd://192.168.1.50/WSD/SCANNER", "wsd://user@192.168.1.50", "wsd://192.168.1.50?x=1"} {
+	for _, u := range []string{"wsd://192.168.1.50/WDP/SCAN", "wsd://user@192.168.1.50", "wsd://192.168.1.50?x=1"} {
 		if _, err := wsd.New(u, wsd.Options{}); err == nil {
 			t.Errorf("New(%q) accepted", u)
 		}

@@ -76,7 +76,7 @@ scanners:
   # A WSD scanner (WS-Scan), for all-in-ones without eSCL such as Epson's
   # EcoTank L-series. Platen finds its scan service at this address. If the
   # scanner does not answer that, give the service itself, for example
-  # url: "http://192.0.2.21:80/WSD/SCANNER" with protocol: wsd.
+  # url: "http://192.0.2.21:80/WDP/SCAN" with protocol: wsd.
   # - id: epson
   #   name: "Epson L3270"
   #   url: "wsd://192.0.2.21"
