@@ -119,7 +119,9 @@ const maxPicturePixels = 100_000_000
 
 // maxPagePixels bounds the sheets Platen renders and the pages it takes from a
 // scanner. A3 at 1200 dpi is 278 megapixels; the largest desktop paper, 13 × 19
-// inches, is 356. Such a sheet takes 1.4 GB in colour.
+// inches, is 356. Such a sheet takes 1.4 GB in colour. Scaling a picture onto it
+// takes 32 bytes more for every column of the picture on the sheet times every
+// row of the picture: 0.9 GB for one of 2000 × 3000 pixels on A4 at 1200 dpi.
 const maxPagePixels = 360_000_000
 
 // maxRasterPages bounds the pages of a raster document, also when only some of
