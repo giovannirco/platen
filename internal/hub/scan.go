@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -136,6 +137,9 @@ func scanSettings(req *ScanRequest, caps *escl.Capabilities) (escl.Settings, err
 		h = min(h, in.MaxHeight)
 	}
 	s.Width, s.Height = w, h
+	if px := float64(w) * float64(h) * math.Pow(float64(s.Resolution)/300, 2); px > maxPagePixels {
+		return s, fmt.Errorf("%w: %s at %d dpi is a page of %.0f megapixels; Platen takes pages up to %d megapixels, so scan at a lower resolution", ErrLimitExceeded, paper, s.Resolution, px/1e6, maxPagePixels/1_000_000)
+	}
 	// No scan intent is sent: with one, some scanners (Canon PIXMA) crop the
 	// picture to what they think the document is instead of the region asked for.
 	s.Format = "image/jpeg"
