@@ -128,6 +128,7 @@ Details from sane-airscan, which drives many WSD devices:
 
 - Faults are read whatever the HTTP status, since some devices send them with 200. The fault's subcode (`Code/Subcode/Value`, without its prefix) names it.
 - `ServerErrorNotAcceptingJobs` means the scanner is busy (or, on some, that the feeder is empty); Platen tries again for 10 seconds, as eSCL does after a 503, and then reports the scanner busy.
+- A page's boundary is accepted without a line end before it, which a Xerox WorkCentre 3025 leaves out.
 - The job description carries `JobInformation`, without which some Canon devices refuse the job, and requests send `User-Agent: WSDAPI`.
 
 Every answer is bounded: 4 MiB for SOAP messages, 512 MiB for a page (as for eSCL), 8 KiB for a discovery datagram. Requests time out like eSCL's, and finding the scan service ends after 30 seconds at the latest. Every request closes its connection, because Kyocera scanners stay busy while one is open.
