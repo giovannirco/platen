@@ -505,11 +505,12 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 	if pl.strategy == "raw" {
 		pl.native = dev.cfg.Raw.DPI
 	} else if pl.strategy == "raster" {
-		pl.native, pl.scale = pickResolution(attrs.RasterDPI, pl.quality)
+		pl.native, pl.scale = fitResolution(pl.media, attrs.RasterDPI, pl.quality)
 	} else if pl.quality == "draft" {
 		pl.native = 150
 	} else if pl.quality == "high" {
-		pl.native = 600
+		native, scale := fitResolution(pl.media, []int{600}, pl.quality)
+		pl.native = native / scale
 	}
 	renderDPI := pl.native / pl.scale
 	w, hgt := pl.media.Pixels(renderDPI)
@@ -596,7 +597,7 @@ func (h *Hub) plan(ctx context.Context, dev *printerDev, attrs *ipp.Printer, doc
 			pl.ranges = pageRanges(pages)
 		case raster && doc.kind == "pdf":
 			pl.strategy, pl.format = "raster", "image/pwg-raster"
-			pl.native, pl.scale = pickResolution(attrs.RasterDPI, pl.quality)
+			pl.native, pl.scale = fitResolution(pl.media, attrs.RasterDPI, pl.quality)
 			renderDPI = pl.native / pl.scale
 			w, hgt = pl.media.Pixels(renderDPI)
 			pl.target = render.Target{Width: w, Height: hgt, Gray: pl.gray, Fill: req.Fill}
@@ -692,6 +693,19 @@ func pickResolution(supported []int, quality string) (native, scale int) {
 	scale = max(native/want, 1)
 	for native%scale != 0 {
 		scale--
+	}
+	return native, scale
+}
+
+// fitResolution picks a resolution as pickResolution does and enlarges the
+// rendered page more when the sheet would be too large to prepare, as long as it
+// is still rendered at 300 dpi or finer.
+func fitResolution(media ipp.Media, supported []int, quality string) (native, scale int) {
+	native, scale = pickResolution(supported, quality)
+	for s := scale; native/s >= 300; s++ {
+		if native%s == 0 && pixelCount(media.Pixels(native/s)) <= maxPagePixels {
+			return native, s
+		}
 	}
 	return native, scale
 }
