@@ -27,6 +27,7 @@ type job struct {
 	created  time.Time
 	template hub.PrintRequest // from Create-Job, used by Send-Document
 	received bool             // Send-Document has started
+	printing bool             // the document is on its way to the printer
 
 	platenID string // the job in Platen's history, once printed
 	state    string // pending, canceled or aborted while there is no platenID
@@ -80,9 +81,22 @@ func (s *Server) lookup(r *request) (*job, error) {
 	return j, nil
 }
 
+// startPrinting claims a job for the printer, unless it was canceled while its
+// document arrived.
+func (s *Server) startPrinting(j *job) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j.printing = j.state != "canceled"
+	return j.printing
+}
+
+// finish ends a job that is not printed; a job that has ended stays as it is.
 func (s *Server) finish(j *job, state, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !j.finished.IsZero() {
+		return
+	}
 	j.state, j.message, j.finished = state, message, time.Now()
 }
 

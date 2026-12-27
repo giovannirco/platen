@@ -44,6 +44,9 @@ type Printer struct {
 	PageRanges bool
 	// Pending keeps new jobs waiting in the queue until they are canceled.
 	Pending bool
+	// OnJob, when set, runs once a Print-Job has arrived and before the printer
+	// takes it. Set it before the first request.
+	OnJob func()
 	// Down makes the printer answer every request with an HTTP error, as a
 	// printer in a broken state or a wrong address would.
 	Down atomic.Bool
@@ -168,6 +171,9 @@ func (p *Printer) serve(w http.ResponseWriter, r *http.Request) {
 
 	case goipp.OpPrintJob:
 		doc, _ := io.ReadAll(r.Body)
+		if p.OnJob != nil {
+			p.OnJob()
+		}
 		if p.Busy {
 			resp.Code = goipp.Code(goipp.StatusErrorBusy)
 			resp.Operation.Add(attr("status-message", goipp.TagText, goipp.String("Not allowed to print")))
