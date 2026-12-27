@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -122,11 +123,32 @@ func New(h *hub.Hub, opts Options) *mcp.Server {
 			}
 		},
 	})
+	srv.AddReceivingMiddleware(s.containPanics)
 	s.addPrintTools(srv)
 	s.addScanTools(srv)
 	s.addResources(srv)
 	s.addPrompts(srv)
 	return srv
+}
+
+// containPanics answers a request whose handler panics with an error. The SDK
+// runs every handler in a goroutine of its own, where a panic would otherwise
+// end the process, over HTTP as well as over stdio.
+func (s *server) containPanics(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (res mcp.Result, err error) {
+		defer func() {
+			p := recover()
+			if p == nil {
+				return
+			}
+			s.log.Error("recovered from a panic", "method", method, "panic", p, "stack", string(debug.Stack()))
+			res, err = nil, errPanic
+			if method == "tools/call" {
+				res, err = &mcp.CallToolResult{IsError: true, Content: text("%v", errPanic)}, nil
+			}
+		}()
+		return next(ctx, method, req)
+	}
 }
 
 // HTTPHandler serves the MCP server over Streamable HTTP, statelessly.
@@ -227,6 +249,8 @@ func (s *server) sign(kind, subject string) string {
 	mac.Write(raw)
 	return base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
+
+var errPanic = errors.New("internal error; Platen's log has the details")
 
 var errState = errors.New("the confirmation does not belong to this request; start again")
 
