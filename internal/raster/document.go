@@ -2,6 +2,7 @@ package raster
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -26,11 +27,26 @@ type docPage struct {
 // urfHeaderSize is the size of an Apple Raster page header.
 const urfHeaderSize = 32
 
-// Open indexes the pages of a raster stream. Pages with more than maxPixels
-// pixels are refused, so a small file can't claim a page too large to decode.
-// Only 8-bit gray and 24-bit RGB pages are accepted, which is what Platen
-// advertises to clients.
-func Open(data []byte, maxPixels int) (*Document, error) {
+// maxSide is the most pixels a page may have on one side, over a metre at 1200
+// dpi and as many as a JPEG can have.
+const maxSide = 65535
+
+// Limits bounds the documents Open accepts.
+type Limits struct {
+	// Pixels is how many pixels a page may have, so that a small file can't
+	// claim a page too large to decode.
+	Pixels int
+	// Pages is how many pages a document may have.
+	Pages int
+}
+
+// ErrTooManyPages is returned for a document with more pages than Limits.Pages.
+var ErrTooManyPages = errors.New("raster: the document has too many pages")
+
+// Open indexes the pages of a raster stream, until ctx ends. Only 8-bit gray
+// and 24-bit RGB pages are accepted, which is what Platen advertises to
+// clients.
+func Open(ctx context.Context, data []byte, limits Limits) (*Document, error) {
 	var parse func(r *bytes.Reader) (docPage, error)
 	r := bytes.NewReader(data)
 	switch {
@@ -45,16 +61,22 @@ func Open(data []byte, maxPixels int) (*Document, error) {
 	}
 	doc := &Document{data: data}
 	for r.Len() > 0 {
+		if len(doc.pages) == limits.Pages {
+			return nil, ErrTooManyPages
+		}
 		n := len(doc.pages) + 1
 		p, err := parse(r)
 		if err != nil {
 			return nil, fmt.Errorf("raster: page %d: %w", n, err)
 		}
-		if p.width <= 0 || p.height <= 0 || p.width > maxPixels || p.height > maxPixels/p.width {
-			return nil, fmt.Errorf("raster: page %d is %d×%d pixels, too large: at most %d megapixels per page", n, p.width, p.height, maxPixels/1_000_000)
+		if p.width > maxSide || p.height > maxSide {
+			return nil, fmt.Errorf("raster: page %d is %d×%d pixels, too large: at most %d pixels per side", n, p.width, p.height, maxSide)
+		}
+		if p.width <= 0 || p.height <= 0 || p.width > limits.Pixels || p.height > limits.Pixels/p.width {
+			return nil, fmt.Errorf("raster: page %d is %d×%d pixels, too large: at most %d megapixels per page", n, p.width, p.height, limits.Pixels/1_000_000)
 		}
 		p.offset = len(data) - r.Len()
-		if err := readRows(r, p.width, p.height, p.bpp, nil); err != nil {
+		if err := readRows(ctx, r, p.width, p.height, p.bpp, nil); err != nil {
 			return nil, fmt.Errorf("raster: page %d: %w", n, err)
 		}
 		doc.pages = append(doc.pages, p)
@@ -127,7 +149,7 @@ func (d *Document) Page(i int) (image.Image, error) {
 			}
 		}
 	}
-	if err := readRows(r, p.width, p.height, p.bpp, emit); err != nil {
+	if err := readRows(context.Background(), r, p.width, p.height, p.bpp, emit); err != nil {
 		return nil, fmt.Errorf("raster: page %d: %w", i+1, err)
 	}
 	return img, nil
@@ -140,11 +162,14 @@ type byteReader interface {
 
 // readRows decodes the rows of a page in the run-length scheme that PWG Raster
 // and Apple Raster share. Each decoded row goes to emit; a nil emit only skips
-// the rows. A count byte of 128 fills the rest of the row with white, as CUPS
+// the rows, which takes as long as the data is, not the picture. A count byte of 128 fills the rest of the row with white, as CUPS
 // reads it.
-func readRows(r byteReader, width, height, bpp int, emit func(y int, row []byte)) error {
+func readRows(ctx context.Context, r byteReader, width, height, bpp int, emit func(y int, row []byte)) error {
 	row := make([]byte, width*bpp)
 	for y := 0; y < height; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		repeat, err := r.ReadByte()
 		if err != nil {
 			return fmt.Errorf("row %d: %w", y, err)
@@ -163,12 +188,12 @@ func readRows(r byteReader, width, height, bpp int, emit func(y int, row []byte)
 				if _, err := io.ReadFull(r, row[x*bpp:(x+1)*bpp]); err != nil {
 					return fmt.Errorf("row %d: %w", y, err)
 				}
-				for i := 1; i < n; i++ {
+				for i := 1; i < n && emit != nil; i++ {
 					copy(row[(x+i)*bpp:(x+i+1)*bpp], row[x*bpp:(x+1)*bpp])
 				}
 				x += n
 			case c == 128:
-				for i := x * bpp; i < len(row); i++ {
+				for i := x * bpp; i < len(row) && emit != nil; i++ {
 					row[i] = 0xFF
 				}
 				x = width
@@ -183,10 +208,12 @@ func readRows(r byteReader, width, height, bpp int, emit func(y int, row []byte)
 				x += n
 			}
 		}
+		if emit == nil {
+			y += int(repeat) + 1
+			continue
+		}
 		for i := 0; i <= int(repeat) && y < height; i++ {
-			if emit != nil {
-				emit(y, row)
-			}
+			emit(y, row)
 			y++
 		}
 	}
