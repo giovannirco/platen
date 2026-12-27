@@ -87,8 +87,7 @@ func New(rawURL string, opts Options) (*Client, error) {
 			TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
 			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 			ResponseHeaderTimeout: 5 * time.Minute, // a page at high resolution takes a while
-			MaxIdleConns:          2,
-			IdleConnTimeout:       30 * time.Second,
+			DisableKeepAlives:     true,            // Kyocera scanners stay busy while a connection is open
 		}}
 	}
 	return c, nil
