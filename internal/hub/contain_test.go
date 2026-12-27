@@ -52,6 +52,7 @@ func TestAPanicWhileRenderingFailsOnlyTheJob(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "internal error") {
 		t.Errorf("err = %v, want an internal error", err)
 	}
+	printer.Close()
 	if n := len(printer.Jobs()); n != 0 {
 		t.Errorf("the printer took %d job(s)", n)
 	}
