@@ -250,11 +250,18 @@ func rotate90(src image.Image, gray bool) image.Image {
 	return dst
 }
 
+// maxOverhang is how many times larger than the sheet a picture that fills it is
+// scaled. What a longer one has outside the sheet is cut off before scaling.
+const maxOverhang = 4
+
 // FitImage scales a picture onto a white sheet: inside the margins by default,
 // or covering the whole sheet when t.Fill is set. Landscape pictures are turned
 // to match a portrait sheet and the other way round.
 func FitImage(src image.Image, t Target) image.Image {
 	sb := src.Bounds()
+	if sb.Empty() {
+		return newSheet(t)
+	}
 	if (sb.Dx() > sb.Dy()) != (t.Width > t.Height) && sb.Dx() != sb.Dy() {
 		src = rotate90(src, false)
 		sb = src.Bounds()
@@ -268,11 +275,24 @@ func FitImage(src image.Image, t Target) image.Image {
 	if t.Fill {
 		scale = max(sx, sy)
 	}
+	if t.Fill && max(float64(sb.Dx())*scale/float64(t.Width), float64(sb.Dy())*scale/float64(t.Height)) > maxOverhang {
+		sheet := newSheet(t)
+		xdraw.CatmullRom.Scale(sheet, sheet.Bounds(), src, visiblePart(sb, t, scale), xdraw.Over, nil)
+		return sheet
+	}
 	w, h := int(float64(sb.Dx())*scale+0.5), int(float64(sb.Dy())*scale+0.5)
 	sheet := newSheet(t)
 	dst := image.Rect(0, 0, w, h).Add(image.Pt((t.Width-w)/2, (t.Height-h)/2))
 	xdraw.CatmullRom.Scale(sheet, dst, src, sb, xdraw.Over, nil)
 	return sheet
+}
+
+// visiblePart is the middle of a picture that covers the sheet at scale: at
+// least one pixel and at most the whole picture on each side.
+func visiblePart(b image.Rectangle, t Target, scale float64) image.Rectangle {
+	w := min(max(int(float64(t.Width)/scale+0.5), 1), b.Dx())
+	h := min(max(int(float64(t.Height)/scale+0.5), 1), b.Dy())
+	return image.Rect(0, 0, w, h).Add(b.Min).Add(image.Pt((b.Dx()-w)/2, (b.Dy()-h)/2))
 }
 
 // Thumbnail scales an image so that its longer side is at most size pixels.

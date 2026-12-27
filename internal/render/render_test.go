@@ -1,10 +1,13 @@
 package render
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"strings"
 	"testing"
+
+	xdraw "golang.org/x/image/draw"
 )
 
 func TestLayoutText(t *testing.T) {
@@ -86,4 +89,56 @@ func TestFitImage(t *testing.T) {
 		t.Error("a picture smaller than the limit should be returned as it is")
 	}
 	_ = color.White
+}
+
+func TestFitImageFillsFromAnExtremeAspectRatio(t *testing.T) {
+	sheet := Target{Width: 2480, Height: 3508, Fill: true}
+	for _, size := range []image.Point{{1_000_000, 1}, {1, 1_000_000}, {400_000, 7}, {100_000, 100}} {
+		photo := image.NewGray(image.Rect(0, 0, size.X, size.Y))
+		cx, cy := size.X/2, size.Y/2
+		for y := max(0, cy-200); y < min(size.Y, cy+200); y++ {
+			for x := max(0, cx-200); x < min(size.X, cx+200); x++ {
+				photo.SetGray(x, y, color.Gray{Y: 90})
+			}
+		}
+		out := FitImage(photo, sheet)
+		if b := out.Bounds(); b.Dx() != sheet.Width || b.Dy() != sheet.Height {
+			t.Fatalf("%v: sheet of %v", size, b)
+		}
+		for _, p := range []image.Point{{1240, 1754}, {2, 2}, {2477, 3505}} {
+			if r, _, _, _ := out.At(p.X, p.Y).RGBA(); r>>8 < 80 || r>>8 > 100 {
+				t.Errorf("%v: %d at %v, want the middle of the picture", size, r>>8, p)
+			}
+		}
+	}
+}
+
+func TestFitImageScalesAnOrdinaryPictureAsAWhole(t *testing.T) {
+	sheet := image.Rect(0, 0, 248, 351)
+	for _, size := range []image.Point{{300, 400}, {200, 200}, {200, 960}} {
+		photo := image.NewRGBA(image.Rect(0, 0, size.X, size.Y))
+		for y := range size.Y {
+			for x := range size.X {
+				photo.SetRGBA(x, y, color.RGBA{uint8(x * 7), uint8(y * 5), uint8(x ^ y), 255})
+			}
+		}
+		scale := max(float64(sheet.Dx())/float64(size.X), float64(sheet.Dy())/float64(size.Y))
+		w, h := int(float64(size.X)*scale+0.5), int(float64(size.Y)*scale+0.5)
+		want := image.NewRGBA(sheet)
+		whole := image.Rect(0, 0, w, h).Add(image.Pt((sheet.Dx()-w)/2, (sheet.Dy()-h)/2))
+		xdraw.CatmullRom.Scale(want, whole, photo, photo.Bounds(), xdraw.Over, nil)
+		got := FitImage(photo, Target{Width: sheet.Dx(), Height: sheet.Dy(), Fill: true}).(*image.RGBA)
+		if !bytes.Equal(got.Pix, want.Pix) {
+			t.Errorf("a picture of %v is not scaled as a whole", size)
+		}
+	}
+}
+
+func TestFitImageOfAnEmptyPictureIsABlankSheet(t *testing.T) {
+	for _, fill := range []bool{false, true} {
+		out := FitImage(image.NewRGBA(image.Rect(0, 0, 0, 10)), Target{Width: 20, Height: 30, Fill: fill})
+		if out.Bounds() != image.Rect(0, 0, 20, 30) {
+			t.Errorf("fill=%v: %v", fill, out.Bounds())
+		}
+	}
 }
