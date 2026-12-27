@@ -2,12 +2,14 @@ package wsd_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/giovannirco/platen/internal/testutil"
 	"github.com/giovannirco/platen/internal/wsd"
@@ -154,5 +156,57 @@ func TestASelfSignedCertificateNeedsInsecureTLS(t *testing.T) {
 	}
 	if _, err := c.Capabilities(context.Background()); err != nil {
 		t.Fatalf("with insecure_tls: %v", err)
+	}
+}
+
+func TestCapabilitiesKeepWhatWSScanDefines(t *testing.T) {
+	var colors, widths, heights strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&colors, "<ColorEntry>%06x</ColorEntry>", i)
+		fmt.Fprintf(&widths, "<Width>%d</Width><Width>%d</Width>", i+1, i+1)
+		fmt.Fprintf(&heights, "<Height>%d</Height>", i+1)
+	}
+	body := `<Envelope><Body><GetScannerElementsResponse><ScannerElements><ElementData><ScannerConfiguration><Platen>
+<PlatenColor>` + colors.String() + `<ColorEntry>RGB24</ColorEntry><ColorEntry>Grayscale8</ColorEntry><ColorEntry>RGB24</ColorEntry></PlatenColor>
+<PlatenResolutions><Widths>` + widths.String() + `</Widths><Heights>` + heights.String() + `</Heights></PlatenResolutions>
+</Platen></ScannerConfiguration></ElementData></ScannerElements></GetScannerElementsResponse></Body></Envelope>`
+	caps, err := newClient(t, device(t, http.StatusOK, body)).Capabilities(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(caps.Platen.ColorModes, []string{"RGB24", "Grayscale8"}) {
+		t.Errorf("%d colour modes, want only the two known ones, once each", len(caps.Platen.ColorModes))
+	}
+	if r := caps.Platen.Resolutions; len(r) != 64 || len(slices.Compact(slices.Clone(r))) != 64 {
+		t.Errorf("%d resolutions, want 64 different ones", len(r))
+	}
+}
+
+func TestTextFromTheScannerIsClipped(t *testing.T) {
+	long := strings.Repeat("é", 1<<20)
+	wrap := func(element string) string {
+		return `<Envelope><Body><GetScannerElementsResponse><ScannerElements><ElementData>` + element + `</ElementData></ScannerElements></GetScannerElementsResponse></Body></Envelope>`
+	}
+	for name, body := range map[string]string{
+		"fault":  `<Envelope><Body><Fault><Code><Value>` + long + `</Value></Code><Reason><Text>` + long + `!</Text></Reason></Fault></Body></Envelope>`,
+		"number": wrap(`<ScannerConfiguration><Platen><PlatenMaximumSize><Width>` + long + `</Width></PlatenMaximumSize></Platen></ScannerConfiguration>`),
+	} {
+		_, err := newClient(t, device(t, http.StatusOK, body)).Capabilities(context.Background())
+		if err == nil || len(err.Error()) > 1000 || !utf8.ValidString(err.Error()) {
+			t.Errorf("%s: an error of %d bytes", name, len(fmt.Sprint(err)))
+		}
+	}
+	caps, err := newClient(t, device(t, http.StatusOK, wrap(`<ScannerDescription><ScannerName>`+long+`</ScannerName></ScannerDescription><ScannerConfiguration><Platen/></ScannerConfiguration>`))).Capabilities(context.Background())
+	if err != nil || utf8.RuneCountInString(caps.MakeAndModel) != 200 {
+		t.Errorf("the scanner's name: %v", err)
+	}
+	st, err := newClient(t, device(t, http.StatusOK, wrap(`<ScannerStatus><ScannerState>`+long+`</ScannerState></ScannerStatus>`))).Status(context.Background())
+	if err != nil || utf8.RuneCountInString(st.State) != 200 {
+		t.Errorf("the scanner's state: %v", err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("X-Long", strings.Repeat("x", 1<<20)) }))
+	defer srv.Close()
+	if _, err := newClient(t, srv.URL).Status(context.Background()); err == nil || !strings.Contains(err.Error(), "headers exceeded") {
+		t.Errorf("a megabyte of headers: %v", err)
 	}
 }

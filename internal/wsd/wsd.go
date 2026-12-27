@@ -84,10 +84,11 @@ func New(rawURL string, opts Options) (*Client, error) {
 	}
 	if c.http == nil {
 		c.http = &http.Client{CheckRedirect: sameHost, Transport: &http.Transport{
-			TLSClientConfig:       &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
-			ResponseHeaderTimeout: 5 * time.Minute, // a page at high resolution takes a while
-			DisableKeepAlives:     true,            // Kyocera scanners stay busy while a connection is open
+			TLSClientConfig:        &tls.Config{InsecureSkipVerify: opts.InsecureTLS}, //nolint:gosec // opt-in for self-signed scanner certificates
+			DialContext:            (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+			MaxResponseHeaderBytes: 64 << 10,
+			ResponseHeaderTimeout:  5 * time.Minute, // a page at high resolution takes a while
+			DisableKeepAlives:      true,            // Kyocera scanners stay busy while a connection is open
 		}}
 	}
 	return c, nil
@@ -153,6 +154,30 @@ func escape(s string) string {
 	return b.String()
 }
 
+// maxText is how many characters of a text from a scanner are shown.
+const maxText = 200
+
+func clip(s string) string {
+	s = strings.TrimSpace(s)
+	n := 0
+	for i := range s {
+		if n == maxText {
+			return s[:i]
+		}
+		n++
+	}
+	return s
+}
+
+// parse reads a scanner's XML. Its errors quote the document, so they are
+// clipped.
+func parse(raw []byte, v any) error {
+	if err := xml.Unmarshal(raw, v); err != nil {
+		return errors.New(clip(err.Error()))
+	}
+	return nil
+}
+
 // envelope wraps body in a SOAP envelope for action, addressed to to.
 func envelope(to, action, body string) []byte {
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?>` +
@@ -196,7 +221,7 @@ func (c *Client) call(ctx context.Context, endpoint, action, body string) ([]byt
 		return nil, fmt.Errorf("%s: %w", action, f)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: HTTP %s", action, resp.Status)
+		return nil, fmt.Errorf("%s: HTTP %s", action, clip(resp.Status))
 	}
 	return raw, nil
 }
@@ -236,7 +261,7 @@ func parseFault(raw []byte) *Fault {
 	if _, local, ok := strings.Cut(code, ":"); ok {
 		code = local
 	}
-	return &Fault{Code: strings.TrimSpace(code), Reason: strings.TrimSpace(x.Fault.Reason)}
+	return &Fault{Code: clip(code), Reason: clip(x.Fault.Reason)}
 }
 
 // xmlSource is the configuration of the platen or one side of the feeder.
@@ -317,7 +342,7 @@ func (c *Client) elements(ctx context.Context, names ...string) (*xmlElements, e
 		return nil, err
 	}
 	var x xmlElements
-	if err := xml.Unmarshal(raw, &x); err != nil {
+	if err := parse(raw, &x); err != nil {
 		return nil, fmt.Errorf("GetScannerElements: %w", err)
 	}
 	return &x, nil
@@ -329,6 +354,12 @@ func fromThousandths(v int) int { return v * 300 / 1000 }
 
 // toThousandths turns 1/300 inch into 1/1000 inch, rounding down.
 func toThousandths(v int) int { return v * 1000 / 300 }
+
+// colorModes are the values WS-Scan defines for ColorEntry.
+var colorModes = []string{"BlackAndWhite1", "Grayscale4", "Grayscale8", "Grayscale16", "RGB24", "RGB48", "RGBa32", "RGBa64"}
+
+// maxResolutions bounds the resolutions kept for one source.
+const maxResolutions = 64
 
 func (s *xmlSource) convert(formats []string) *escl.InputCaps {
 	if s == nil {
@@ -344,12 +375,17 @@ func (s *xmlSource) convert(formats []string) *escl.InputCaps {
 		Formats: formats, ColorModes: []string{}, Resolutions: []int{},
 	}
 	for _, m := range s.Colors {
-		if m = strings.TrimSpace(m); m != "" && !slices.Contains(in.ColorModes, m) {
+		if m = strings.TrimSpace(m); slices.Contains(colorModes, m) && !slices.Contains(in.ColorModes, m) {
 			in.ColorModes = append(in.ColorModes, m)
 		}
 	}
+	unused := make(map[int]bool, len(s.Heights))
+	for _, r := range s.Heights {
+		unused[r] = r > 0
+	}
 	for _, r := range s.Widths {
-		if r > 0 && slices.Contains(s.Heights, r) && !slices.Contains(in.Resolutions, r) {
+		if unused[r] && len(in.Resolutions) < maxResolutions {
+			unused[r] = false
 			in.Resolutions = append(in.Resolutions, r)
 		}
 	}
@@ -371,7 +407,7 @@ func (c *Client) configuration(ctx context.Context) (*escl.Capabilities, string,
 	jpeg, found := "", false
 	for _, d := range x.Data {
 		if d.Description != nil {
-			caps.MakeAndModel = strings.TrimSpace(d.Description.Name)
+			caps.MakeAndModel = clip(d.Description.Name)
 		}
 		conf := d.Configuration
 		if conf == nil {
@@ -423,7 +459,7 @@ func (c *Client) Status(ctx context.Context) (*escl.Status, error) {
 	}
 	for _, d := range x.Data {
 		if d.Status != nil {
-			return &escl.Status{State: strings.TrimSpace(d.Status.State)}, nil
+			return &escl.Status{State: clip(d.Status.State)}, nil
 		}
 	}
 	return nil, errors.New("scanner status: the scanner sent no ScannerStatus")
