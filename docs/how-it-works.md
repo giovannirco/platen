@@ -127,7 +127,8 @@ A scanner with `url: "wsd://<host>"`, or `protocol: wsd` and the address of its 
 Details from sane-airscan, which drives many WSD devices:
 
 - Faults are read whatever the HTTP status, since some devices send them with 200. The fault's subcode (`Code/Subcode/Value`, without its prefix) names it.
-- `ServerErrorNotAcceptingJobs` means the scanner is busy (or, on some, that the feeder is empty); Platen tries again for 10 seconds, as eSCL does after a 503, and then reports the scanner busy.
+- When a scanner refuses a job, Platen reads its status. While the reason there is `Calibrating` or `LampWarming`, the job is sent again every second, for up to 30 seconds.
+- `ServerErrorNotAcceptingJobs` means the scanner is busy; Platen tries again for 10 seconds, as eSCL does after a 503, and then reports the scanner busy. For a feeder job on a scanner that says it is `Idle`, it means the feeder is empty (Canon MF410); Platen says so after a second refusal, since a scanner may also refuse a job right after another.
 - A page's boundary is accepted without a line end before it, which a Xerox WorkCentre 3025 leaves out.
 - The job description carries `JobInformation`, without which some Canon devices refuse the job, and requests send `User-Agent: WSDAPI`.
 

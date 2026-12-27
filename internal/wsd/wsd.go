@@ -294,7 +294,8 @@ type xmlElements struct {
 			} `xml:"ADF"`
 		} `xml:"ScannerConfiguration"`
 		Status *struct {
-			State string `xml:"ScannerState"`
+			State   string   `xml:"ScannerState"`
+			Reasons []string `xml:"ScannerStateReasons>ScannerStateReason"`
 		} `xml:"ScannerStatus"`
 	} `xml:"Body>GetScannerElementsResponse>ScannerElements>ElementData"`
 }

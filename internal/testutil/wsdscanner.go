@@ -38,6 +38,9 @@ type WSDScanner struct {
 	Actions []string
 	// Busy answers CreateScanJob with the fault ServerErrorNotAcceptingJobs.
 	Busy bool
+	// Warming refuses that many jobs, reporting LampWarming meanwhile.
+	Warming int
+	warming bool
 	// FaultsWithOK sends faults with HTTP 200, as some Lexmark and Xerox
 	// devices do, instead of 400.
 	FaultsWithOK bool
@@ -293,10 +296,14 @@ func (s *WSDScanner) elements(body []byte) string {
 	if state == "" {
 		state = "Idle"
 	}
+	reason := "None"
+	if s.warming {
+		reason = "LampWarming"
+	}
 	data := map[string]string{
 		"ScannerDescription":   `<wscn:ScannerDescription><wscn:ScannerName xml:lang="en">EPSON L3270 Series</wscn:ScannerName><wscn:ScannerInfo xml:lang="en">EPSON L3270 Series</wscn:ScannerInfo></wscn:ScannerDescription>`,
 		"ScannerConfiguration": s.configuration(),
-		"ScannerStatus":        `<wscn:ScannerStatus><wscn:ScannerCurrentTime>2026-12-26T10:00:00Z</wscn:ScannerCurrentTime><wscn:ScannerState>` + state + `</wscn:ScannerState><wscn:ScannerStateReasons><wscn:ScannerStateReason>None</wscn:ScannerStateReason></wscn:ScannerStateReasons></wscn:ScannerStatus>`,
+		"ScannerStatus":        `<wscn:ScannerStatus><wscn:ScannerCurrentTime>2026-12-26T10:00:00Z</wscn:ScannerCurrentTime><wscn:ScannerState>` + state + `</wscn:ScannerState><wscn:ScannerStateReasons><wscn:ScannerStateReason>` + reason + `</wscn:ScannerStateReason></wscn:ScannerStateReasons></wscn:ScannerStatus>`,
 		"DefaultScanTicket":    `<wscn:DefaultScanTicket/>`,
 	}
 	var b strings.Builder
@@ -323,6 +330,11 @@ var (
 func (s *WSDScanner) createJob(w http.ResponseWriter, body []byte) {
 	if s.Busy {
 		s.fault(w, "ServerErrorNotAcceptingJobs")
+		return
+	}
+	if s.warming = s.Warming > 0; s.warming {
+		s.Warming--
+		s.fault(w, "ServerErrorInternalError")
 		return
 	}
 	num := func(re *regexp.Regexp) int {
