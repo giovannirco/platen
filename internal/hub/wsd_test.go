@@ -2,6 +2,7 @@ package hub_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,5 +81,17 @@ func TestWSDScanOfAnEmptyFeederFails(t *testing.T) {
 	fake.Feeder = true
 	if _, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Source: "feeder", Resolution: 75}); err == nil || !strings.Contains(err.Error(), "no page") {
 		t.Errorf("a scan of an empty feeder: %v", err)
+	}
+}
+
+func TestWSDScanRefusesAPageTooLargeToHold(t *testing.T) {
+	f, fake := wsdFixture(t, false)
+	fake.PageData = claimingJPEG(t, 65535, 65535)
+	_, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 300})
+	if !errors.Is(err, hub.ErrLimitExceeded) || !strings.Contains(err.Error(), "65535×65535") {
+		t.Errorf("err = %v", err)
+	}
+	if scans, err := f.hub.Scans(0); err != nil || len(scans) != 0 {
+		t.Errorf("scans kept: %+v, %v", scans, err)
 	}
 }

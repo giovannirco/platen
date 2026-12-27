@@ -49,6 +49,8 @@ type WSDScanner struct {
 	Feeder       bool
 	DuplexFeeder bool
 	FeederPages  int
+	// PageData, when set, is delivered as every page in place of a picture.
+	PageData []byte
 	// Exif makes the scanner offer JPEG as exif only, not jfif.
 	Exif bool
 	// LooseContentType writes the parameters of a RetrieveImage answer's
@@ -389,6 +391,9 @@ func (s *WSDScanner) retrieve(w http.ResponseWriter, body []byte) {
 		"Content-Transfer-Encoding": {"binary"},
 		"Content-Id":                {"<id1>"},
 	})
+	if s.PageData != nil {
+		job.page = s.PageData
+	}
 	_, _ = image.Write(job.page)
 	mw.Close()
 	contentType := `multipart/related; type="application/xop+xml"; boundary="` + mw.Boundary() + `"; start="<http://tempuri.org/0>"; start-info="application/soap+xml"`
