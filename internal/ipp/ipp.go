@@ -112,6 +112,10 @@ func (c *Client) newRequest(op goipp.Op) *goipp.Message {
 	return m
 }
 
+// maxReply bounds the reply to a request. A printer with every attribute there
+// is answers with well under 1 MB.
+const maxReply = 4 << 20
+
 // do sends a request, optionally followed by document data, and decodes the reply.
 func (c *Client) do(ctx context.Context, name string, msg *goipp.Message, doc io.Reader) (*goipp.Message, error) {
 	head, err := msg.EncodeBytes()
@@ -149,7 +153,11 @@ func (c *Client) do(ctx context.Context, name string, msg *goipp.Message, doc io
 		return nil, fmt.Errorf("%s: HTTP %s", name, resp.Status)
 	}
 	var out goipp.Message
-	if err := out.Decode(resp.Body); err != nil {
+	reply := &io.LimitedReader{R: resp.Body, N: maxReply + 1}
+	if err := out.Decode(reply); err != nil {
+		if reply.N == 0 {
+			return nil, fmt.Errorf("%s: the reply is larger than %d MB", name, maxReply>>20)
+		}
 		return nil, fmt.Errorf("%s: decode reply: %w", name, err)
 	}
 	if status := goipp.Status(out.Code); status >= 0x0100 {
