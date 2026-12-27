@@ -767,7 +767,8 @@ func (h *Hub) submit(ctx context.Context, pl *plan) (*ipp.Job, error) {
 }
 
 // encode writes the document in the form the printer receives it.
-func (h *Hub) encode(ctx context.Context, pl *plan, w io.Writer) error {
+func (h *Hub) encode(ctx context.Context, pl *plan, w io.Writer) (err error) {
+	defer h.contain("preparing the document", &err)
 	switch pl.strategy {
 	case "passthrough":
 		_, err := w.Write(pl.doc.data)
@@ -834,6 +835,13 @@ func (h *Hub) writeRaster(ctx context.Context, pl *plan, w io.Writer) error {
 func (h *Hub) watchJob(dev *printerDev, id string, printerJob int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
+	var failed error
+	defer func() {
+		if failed != nil {
+			h.updateJob(id, "unknown", failed.Error())
+		}
+	}()
+	defer h.contain("following the job", &failed)
 	delay := time.Second
 	failures := 0
 	for {

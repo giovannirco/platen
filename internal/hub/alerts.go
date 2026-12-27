@@ -114,6 +114,8 @@ func (h *Hub) CheckAlerts(ctx context.Context) {
 
 func (h *Hub) checkPrinter(ctx context.Context, dev *printerDev, st *printerAlerts) {
 	name := dev.cfg.Name
+	var failed error
+	defer h.contain("checking a printer for alerts", &failed)
 	alert := func(event string) Alert { return Alert{Printer: dev.cfg.ID, PrinterName: name, Event: event} }
 	fetchCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	attrs, err := dev.client.PrinterAttributes(fetchCtx)
