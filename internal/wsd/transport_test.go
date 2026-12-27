@@ -61,3 +61,13 @@ func TestARedirectLoopEndsSoon(t *testing.T) {
 		t.Errorf("%d requests in a redirect loop, want at most 4", n)
 	}
 }
+
+func TestConnectionsAreNotKeptOpen(t *testing.T) {
+	var closing atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { closing.Store(r.Close) }))
+	defer srv.Close()
+	_, _ = newClient(t, srv.URL).Status(context.Background())
+	if !closing.Load() {
+		t.Error("the request did not ask to close the connection; some scanners stay busy while it is open")
+	}
+}
