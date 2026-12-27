@@ -538,6 +538,17 @@ func TestCancelWhileTheDocumentIsUploaded(t *testing.T) {
 	}
 }
 
+func TestAJobWhoseDocumentFailsIsAborted(t *testing.T) {
+	f := newFixture(t, nil)
+	id := createJob(t, f)
+	if m := f.send(t, "laser", jobRequest(f, goipp.OpSendDocument, id), []byte("RaS2 cut short")); status(m) == goipp.StatusOk {
+		t.Fatal("a broken document was accepted")
+	}
+	if job, err := f.client(t, "laser").Job(context.Background(), id); err != nil || job.State != "aborted" {
+		t.Errorf("the job is %+v, %v", job, err)
+	}
+}
+
 func TestCancelWhileTheJobGoesToThePrinter(t *testing.T) {
 	f := newFixture(t, nil)
 	arrived, release := make(chan struct{}), make(chan struct{})
