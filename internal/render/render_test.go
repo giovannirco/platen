@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -139,6 +140,69 @@ func TestFitImageOfAnEmptyPictureIsABlankSheet(t *testing.T) {
 		out := FitImage(image.NewRGBA(image.Rect(0, 0, 0, 10)), Target{Width: 20, Height: 30, Fill: fill})
 		if out.Bounds() != image.Rect(0, 0, 20, 30) {
 			t.Errorf("fill=%v: %v", fill, out.Bounds())
+		}
+	}
+}
+
+func TestFitImageTakesLittleMemoryForAVeryLongPicture(t *testing.T) {
+	const mb = 1 << 20
+	for _, tc := range []struct {
+		name   string
+		size   image.Point
+		sheet  Target
+		most   uint64
+		middle uint8
+	}{
+		{"narrower than a pixel", image.Pt(1, 10_000_000), Target{Width: 2480, Height: 3508, Margin: 59, Gray: true}, 20 * mb, 255},
+		{"shorter than a pixel", image.Pt(10_000_000, 1), Target{Width: 3508, Height: 2480, Margin: 59, Gray: true}, 20 * mb, 255},
+		{"one pixel wide", image.Pt(4, 3_000_000), Target{Width: 11, Height: 400_000, Gray: true}, 120 * mb, 90},
+		{"one pixel high", image.Pt(3_000_000, 4), Target{Width: 400_000, Height: 11, Gray: true}, 120 * mb, 90},
+		{"filling a long sheet", image.Pt(4, 3_000_000), Target{Width: 1, Height: 400_000, Gray: true, Fill: true}, 120 * mb, 90},
+	} {
+		photo := image.NewGray(image.Rect(0, 0, tc.size.X, tc.size.Y))
+		for i := range photo.Pix {
+			photo.Pix[i] = 90
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		out := FitImage(photo, tc.sheet)
+		runtime.ReadMemStats(&after)
+		if n := after.TotalAlloc - before.TotalAlloc; n > tc.most {
+			t.Errorf("%s: %d MB", tc.name, n/mb)
+		}
+		if got := out.(*image.Gray).GrayAt(tc.sheet.Width/2, tc.sheet.Height/2).Y; got != tc.middle {
+			t.Errorf("%s: %d in the middle of the sheet, want %d", tc.name, got, tc.middle)
+		}
+	}
+}
+
+func TestFitImageLeavesASheetWithoutRoomBlank(t *testing.T) {
+	photo := image.NewGray(image.Rect(0, 0, 40, 60))
+	for _, sheet := range []Target{{Width: 30, Height: 90, Margin: 20, Gray: true}, {Width: 90, Height: 30, Margin: 15, Gray: true}, {Width: 5, Height: 5, Margin: 500, Gray: true}} {
+		out := FitImage(photo, sheet).(*image.Gray)
+		if out.Rect != image.Rect(0, 0, sheet.Width, sheet.Height) || bytes.Count(out.Pix, []byte{0xFF}) != len(out.Pix) {
+			t.Errorf("%+v: not a blank sheet", sheet)
+		}
+	}
+}
+
+func TestShrinkAveragesBlocks(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 6, 5))
+	for y := range 5 {
+		for x := range 5 {
+			src.SetRGBA(x+1, y, color.RGBA{uint8(x * 40), uint8(y * 40), 7, 255})
+		}
+	}
+	got := shrink(src, image.Rect(1, 0, 6, 5), 2, 3)
+	if got.Rect != image.Rect(0, 0, 3, 2) {
+		t.Fatalf("size %v", got.Rect)
+	}
+	for _, tc := range []struct {
+		x, y int
+		want color.RGBA
+	}{{0, 0, color.RGBA{20, 40, 7, 255}}, {1, 0, color.RGBA{100, 40, 7, 255}}, {2, 1, color.RGBA{160, 140, 7, 255}}} {
+		if c := got.RGBAAt(tc.x, tc.y); c != tc.want {
+			t.Errorf("%d,%d: %v, want %v", tc.x, tc.y, c, tc.want)
 		}
 	}
 }

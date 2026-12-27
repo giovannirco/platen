@@ -256,7 +256,9 @@ const maxOverhang = 4
 
 // FitImage scales a picture onto a white sheet: inside the margins by default,
 // or covering the whole sheet when t.Fill is set. Landscape pictures are turned
-// to match a portrait sheet and the other way round.
+// to match a portrait sheet and the other way round. A picture that would be less
+// than half a pixel wide or high, or that the margins leave no room for, gives a
+// blank sheet.
 func FitImage(src image.Image, t Target) image.Image {
 	sb := src.Bounds()
 	if sb.Empty() {
@@ -277,13 +279,16 @@ func FitImage(src image.Image, t Target) image.Image {
 	}
 	if t.Fill && max(float64(sb.Dx())*scale/float64(t.Width), float64(sb.Dy())*scale/float64(t.Height)) > maxOverhang {
 		sheet := newSheet(t)
-		xdraw.CatmullRom.Scale(sheet, sheet.Bounds(), src, visiblePart(sb, t, scale), xdraw.Over, nil)
+		scaleOnto(sheet, sheet.Bounds(), src, visiblePart(sb, t, scale))
 		return sheet
 	}
 	w, h := int(float64(sb.Dx())*scale+0.5), int(float64(sb.Dy())*scale+0.5)
 	sheet := newSheet(t)
+	if w <= 0 || h <= 0 {
+		return sheet
+	}
 	dst := image.Rect(0, 0, w, h).Add(image.Pt((t.Width-w)/2, (t.Height-h)/2))
-	xdraw.CatmullRom.Scale(sheet, dst, src, sb, xdraw.Over, nil)
+	scaleOnto(sheet, dst, src, sb)
 	return sheet
 }
 
@@ -293,6 +298,43 @@ func visiblePart(b image.Rectangle, t Target, scale float64) image.Rectangle {
 	w := min(max(int(float64(t.Width)/scale+0.5), 1), b.Dx())
 	h := min(max(int(float64(t.Height)/scale+0.5), 1), b.Dy())
 	return image.Rect(0, 0, w, h).Add(b.Min).Add(image.Pt((b.Dx()-w)/2, (b.Dy()-h)/2))
+}
+
+// shrink reduces part of a picture by whole factors: every pixel is the average
+// of a block.
+func shrink(src image.Image, part image.Rectangle, fx, fy int) *image.RGBA {
+	dst := image.NewRGBA(image.Rect(0, 0, (part.Dx()+fx-1)/fx, (part.Dy()+fy-1)/fy))
+	for y := range dst.Rect.Dy() {
+		for x := range dst.Rect.Dx() {
+			block := image.Rect(0, 0, fx, fy).Add(part.Min).Add(image.Pt(x*fx, y*fy)).Intersect(part)
+			var r, g, b, a uint64
+			for sy := block.Min.Y; sy < block.Max.Y; sy++ {
+				for sx := block.Min.X; sx < block.Max.X; sx++ {
+					pr, pg, pb, pa := src.At(sx, sy).RGBA()
+					r, g, b, a = r+uint64(pr), g+uint64(pg), b+uint64(pb), a+uint64(pa)
+				}
+			}
+			n := uint64(block.Dx()*block.Dy()) * 0x101
+			dst.SetRGBA(x, y, color.RGBA{uint8(r / n), uint8(g / n), uint8(b / n), uint8(a / n)})
+		}
+	}
+	return dst
+}
+
+// maxScaledSide is the longest side of a picture that is scaled in one step, as
+// long as a JPEG can be, unless it ends up longer than that on the sheet.
+const maxScaledSide = 65535
+
+// scaleOnto draws part of a picture onto the sheet. The scaler keeps a table for
+// every row and column of the picture, so a longer one is shrunk first.
+func scaleOnto(sheet draw.Image, dst image.Rectangle, src image.Image, part image.Rectangle) {
+	fx := max(part.Dx()/max(dst.Dx(), maxScaledSide), 1)
+	fy := max(part.Dy()/max(dst.Dy(), maxScaledSide), 1)
+	if fx > 1 || fy > 1 {
+		small := shrink(src, part, fx, fy)
+		src, part = small, small.Rect
+	}
+	xdraw.CatmullRom.Scale(sheet, dst, src, part, xdraw.Over, nil)
 }
 
 // Thumbnail scales an image so that its longer side is at most size pixels.
