@@ -268,6 +268,9 @@ func (h *Hub) acquire(ctx context.Context, dev *scannerDev, sc *store.Scan, sett
 			}
 			return fmt.Errorf("the scanner did not deliver a JPEG image: %w", err)
 		}
+		if pixelCount(cfg.Width, cfg.Height) > maxPagePixels {
+			return fmt.Errorf("%w: the scanner delivered a page of %d×%d pixels; Platen takes pages up to %d megapixels, so scan at a lower resolution", ErrLimitExceeded, cfg.Width, cfg.Height, maxPagePixels/1_000_000)
+		}
 		back := delivered%2 == 1
 		delivered++
 		if sc.SkipBlank && isBlank(data) {

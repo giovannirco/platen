@@ -1265,3 +1265,51 @@ func TestReadingARasterStopsWithTheRequest(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// claimingJPEG is a small JPEG that claims the given size.
+func claimingJPEG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	data := b.Bytes()
+	sof := bytes.Index(data, []byte{0xFF, 0xC0})
+	binary.BigEndian.PutUint16(data[sof+5:], uint16(h))
+	binary.BigEndian.PutUint16(data[sof+7:], uint16(w))
+	return data
+}
+
+func TestScanRefusesAPageTooLargeToHold(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := context.Background()
+	f.scanner.PageData = [][]byte{claimingJPEG(t, 14031, 19842)}
+	sc, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 600})
+	if err != nil {
+		t.Fatalf("A3 at 1200 dpi: %v", err)
+	}
+	f.scanner.PageData = [][]byte{claimingJPEG(t, 65535, 65535)}
+	for _, skipBlank := range []bool{false, true} {
+		_, err := f.hub.StartScan(ctx, hub.ScanRequest{Resolution: 600, SkipBlank: skipBlank})
+		if err == nil || !strings.Contains(err.Error(), "65535×65535") || !strings.Contains(err.Error(), "lower resolution") {
+			t.Errorf("skip_blank %v: %v", skipBlank, err)
+		}
+	}
+	if _, err := f.hub.ScanNextPage(ctx, sc.ID); err == nil {
+		t.Error("the page was added to an open scan")
+	}
+	scans, err := f.hub.Scans(0)
+	if err != nil || len(scans) != 1 || len(scans[0].Pages) != 1 {
+		t.Errorf("scans kept: %+v, %v", scans, err)
+	}
+}
+
+func TestAFeederPageTooLargeIsNotTakenForTheEnd(t *testing.T) {
+	f := newFixture(t, nil)
+	f.scanner.Feeder, f.scanner.FeederPages = true, 3
+	f.scanner.PageData = [][]byte{claimingJPEG(t, 100, 100), claimingJPEG(t, 65535, 65535)}
+	_, err := f.hub.StartScan(context.Background(), hub.ScanRequest{Resolution: 75})
+	if err == nil || !strings.Contains(err.Error(), "65535×65535") {
+		t.Errorf("err = %v", err)
+	}
+}
