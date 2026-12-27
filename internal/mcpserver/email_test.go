@@ -2,12 +2,15 @@ package mcpserver_test
 
 import (
 	"context"
+	"log/slog"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/giovannirco/platen/internal/config"
+	"github.com/giovannirco/platen/internal/mcpserver"
 	"github.com/giovannirco/platen/internal/testutil"
 )
 
@@ -53,5 +56,29 @@ func TestEmailScan(t *testing.T) {
 	}
 	if n := len(srv.Messages()); n != 1 {
 		t.Errorf("%d messages sent", n)
+	}
+}
+
+func TestAFailedEmailTellsTheCallerButNotTheLog(t *testing.T) {
+	srv := testutil.NewSMTP(t, testutil.SMTPPlain)
+	srv.RefuseRecipients = true
+	f := newFixture(t, func(cfg *config.Config) {
+		cfg.Email = config.Email{SMTP: srv.Addr, From: "platen@example.com", AllowedRecipients: []string{"me@example.com"}}
+	})
+	var logs lockedBuffer
+	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	ts := httptest.NewServer(mcpserver.HTTPHandler(mcpserver.New(f.hub, mcpserver.Options{Version: "test", Stateless: true, Logger: log}), log))
+	t.Cleanup(ts.Close)
+	cs := dial(t, &mcp.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	_, scan := call(t, cs, "scan_document", map[string]any{"resolution": 75})
+	for tool, args := range map[string]map[string]any{
+		"email_scan": {"scan_id": scan["scan_id"], "to": "me@example.com"},
+	} {
+		if res, _ := call(t, cs, tool, args); !res.IsError || !strings.Contains(textOf(res), "user unknown") {
+			t.Errorf("%s: %s", tool, textOf(res))
+		}
+	}
+	if strings.Contains(logs.String(), "example.com") {
+		t.Errorf("the log has an address: %s", logs.String())
 	}
 }

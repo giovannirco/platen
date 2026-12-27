@@ -157,3 +157,26 @@ func TestEmailScanRefusesATitleWithALineBreakAsTheSubject(t *testing.T) {
 		t.Errorf("%d message(s) sent", n)
 	}
 }
+
+func TestAFailedEmailLogsTheDomainAndTheCodeOnly(t *testing.T) {
+	srv := testutil.NewSMTP(t, testutil.SMTPPlain)
+	srv.RefuseRecipients = true
+	f := newFixture(t, withEmail(srv))
+	var logs bytes.Buffer
+	h, err := hub.New(f.hub.Config(), slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	sc, err := h.StartScan(context.Background(), hub.ScanRequest{Resolution: 75})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.EmailScan(context.Background(), sc.ID, hub.EmailRequest{To: "kid@family.org"})
+	if !errors.Is(err, hub.ErrEmailFailed) || !strings.Contains(err.Error(), "user unknown") {
+		t.Errorf("err = %v", err)
+	}
+	if l := logs.String(); strings.Contains(l, "kid") || strings.Contains(l, "platen@") || !strings.Contains(l, "domain=family.org") || !strings.Contains(l, "smtp_code=550") {
+		t.Errorf("log: %s", l)
+	}
+}
