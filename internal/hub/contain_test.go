@@ -99,3 +99,11 @@ func TestAPanicWhileFollowingAJobEndsIt(t *testing.T) {
 		t.Errorf("job: %+v, %v", j, err)
 	}
 }
+
+func TestAPanicWhilePlanningAJobIsAnError(t *testing.T) {
+	h := withoutClients(t)
+	_, err := h.Print(context.Background(), PrintRequest{Printer: "p", Source: Source{Data: []byte("hello"), Name: "note.txt"}})
+	if err == nil || !strings.Contains(err.Error(), "internal error") {
+		t.Errorf("err = %v, want an internal error", err)
+	}
+}
