@@ -306,13 +306,17 @@ scanners:
     protocol: wsd
     insecure_tls: true
   - id: airscan
-    url: http://192.168.1.52/eSCL
+    url: http://192.168.1.52/eSCL/
+  - id: slash
+    url: http://192.168.1.53:8018/wsd/
+    protocol: WSD
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []struct{ url, protocol string }{
 		{"wsd://192.168.1.50", ProtocolWSD}, {"https://192.168.1.51:8443/WDP/SCAN", ProtocolWSD}, {"http://192.168.1.52/eSCL", ProtocolESCL},
+		{"http://192.168.1.53:8018/wsd/", ProtocolWSD},
 	} {
 		if s := cfg.Scanners[i]; s.URL != want.url || s.Protocol != want.protocol {
 			t.Errorf("scanner %s: url %q, protocol %q; want %q, %q", s.ID, s.URL, s.Protocol, want.url, want.protocol)
