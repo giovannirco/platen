@@ -47,6 +47,7 @@ The Devices view, `GET /api/v1/devices/discover` and `list_devices` with `discov
 ## Limits
 
 - Pages are requested as JPEG (`jfif` or `exif`). A scanner that offers neither is refused, as with eSCL.
+- Some scanners ignore the area asked for and always send the whole glass or sheet. Platen keeps such a page as it comes; crop it with the page adjustments. If yours does this, please [report it](https://github.com/giovannirco/platen/issues/new?template=device-report.yml).
 - The feeder's paper sensor is not reported: WS-Scan has no equivalent of eSCL's feeder state.
 - Discovery sends the Probe over IPv4 only. The scanner itself can be configured with an IPv6 address.
 - Scanners that need the scan started from their own panel ("scan to computer") are not supported: Platen starts every scan itself.
