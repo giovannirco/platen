@@ -179,13 +179,9 @@ func (c *Client) send(ctx context.Context, endpoint string, message []byte) (*ht
 	return c.http.Do(req)
 }
 
-// call sends a WS-Scan request and reads the answer, which is a fault or
-// what the action returns.
-func (c *Client) call(ctx context.Context, action, body string) ([]byte, error) {
-	endpoint, err := c.scanEndpoint(ctx)
-	if err != nil {
-		return nil, err
-	}
+// call sends a WS-Scan request to the scan service at endpoint and reads the
+// answer, which is a fault or what the action returns.
+func (c *Client) call(ctx context.Context, endpoint, action, body string) ([]byte, error) {
 	resp, err := c.post(ctx, endpoint, endpoint, nsScan+"/"+action, body)
 	if err != nil {
 		c.forget(endpoint)
@@ -311,7 +307,11 @@ func (c *Client) elements(ctx context.Context, names ...string) (*xmlElements, e
 		body.WriteString("<sca:Name>sca:" + n + "</sca:Name>")
 	}
 	body.WriteString("</sca:RequestedElements></sca:GetScannerElementsRequest>")
-	raw, err := c.call(ctx, "GetScannerElements", body.String())
+	endpoint, err := c.scanEndpoint(ctx)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := c.call(ctx, endpoint, "GetScannerElements", body.String())
 	if err != nil {
 		return nil, err
 	}

@@ -88,7 +88,7 @@ func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 	}
 	// A scanner that just finished a job may refuse the next for a moment.
 	for attempt := 0; ; attempt++ {
-		raw, err := c.call(ctx, "CreateScanJob", body)
+		raw, err := c.call(ctx, endpoint, "CreateScanJob", body)
 		var f *Fault
 		if errors.As(err, &f) && f.Code == "ServerErrorNotAcceptingJobs" {
 			if attempt < 5 {
@@ -121,8 +121,18 @@ func (c *Client) Start(ctx context.Context, s escl.Settings) (*Job, error) {
 
 // page is a picture being read from a RetrieveImage answer.
 type page struct {
-	io.Reader
+	job  *Job
+	img  io.Reader
 	body io.Closer
+}
+
+// Read reads the picture. The flatbed's job is over once all of it was read.
+func (p *page) Read(b []byte) (int, error) {
+	n, err := p.img.Read(b)
+	if err == io.EOF {
+		p.job.done = p.job.platen
+	}
+	return n, err
 }
 
 func (p *page) Close() error { return p.body.Close() }
@@ -147,8 +157,7 @@ func (j *Job) NextDocument(ctx context.Context) (body io.ReadCloser, contentType
 			resp.Body.Close()
 			return nil, "", fmt.Errorf("fetch scanned page: %w", err)
 		}
-		j.done = j.platen
-		return &page{Reader: img, body: resp.Body}, "image/jpeg", nil
+		return &page{job: j, img: img, body: resp.Body}, "image/jpeg", nil
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSOAP))
@@ -200,6 +209,9 @@ func imagePart(p *parts) (io.Reader, error) {
 	return p, nil
 }
 
+// cancelWait bounds the request that cancels a job.
+const cancelWait = 10 * time.Second
+
 // Close ends the job on the scanner, cancelling it when pages are left. It is
 // safe to call after all pages were read.
 func (j *Job) Close(ctx context.Context) {
@@ -207,5 +219,7 @@ func (j *Job) Close(ctx context.Context) {
 		return
 	}
 	j.done = true
-	_, _ = j.c.call(ctx, "CancelJob", "<sca:CancelJobRequest><sca:JobId>"+escape(j.id)+"</sca:JobId></sca:CancelJobRequest>")
+	ctx, cancel := context.WithTimeout(ctx, cancelWait)
+	defer cancel()
+	_, _ = j.c.call(ctx, j.endpoint, "CancelJob", "<sca:CancelJobRequest><sca:JobId>"+escape(j.id)+"</sca:JobId></sca:CancelJobRequest>")
 }

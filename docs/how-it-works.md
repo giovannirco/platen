@@ -122,7 +122,7 @@ A scanner with `url: "wsd://<host>"`, or `protocol: wsd` and the address of its 
 3. **Status.** `GetScannerElements` for `ScannerStatus`: `ScannerState` is `Idle`, `Processing` or `Stopped`.
 4. **Scan.** `CreateScanJobRequest` with a scan ticket: format `jfif` (or `exif`), `ImagesToTransfer` 1 for the platen and 0 (until the feeder is empty) for the feeder, input source `Platen`, `ADF` or `ADFDuplex`, and per side the colour processing, resolution and scan region in 1/1000 inch. The answer carries a `JobId` and a `JobToken`.
 5. **Pages.** Each `RetrieveImageRequest` (with the job id and token) answers a MTOM/XOP `multipart/related` message: the SOAP envelope, then the picture. Platen reads the envelope (at most 4 MiB) and hands on the picture as it arrives. The fault `ClientErrorNoImagesAvailable`, or `ClientErrorJobIdNotFound` for a feeder job, ends the job.
-6. **End.** A flatbed job ends with its page, a feeder job when the scanner has no more images. A job that stops before that (an error, a scan given up) is cancelled with `CancelJobRequest`.
+6. **End.** A flatbed job ends with its page, a feeder job when the scanner has no more images. A job that stops before that (an error, a scan given up) is cancelled with `CancelJobRequest`, which gets 10 seconds.
 
 Details from sane-airscan, which drives many WSD devices:
 
