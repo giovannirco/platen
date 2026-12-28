@@ -2,7 +2,7 @@
 
 Printers, scanners and software that people have used with Platen, and what they checked. Platen should work with any printer that speaks IPP with PDF, JPEG or PWG Raster and any eSCL (AirScan) scanner, but every device has its quirks, and this list is how the next person finds out before buying or installing.
 
-WSD (WS-Scan) scanner support is new and has not been tried on real hardware yet: it was built against a fake scanner modelled on what sane-airscan handles. An Epson L3270 owner from [#28](https://github.com/giovannirco/platen/issues/28) is going to try it; reports from other WSD-only scanners are very welcome. See [docs/wsd.md](docs/wsd.md).
+Still waiting for a first report: printing from a phone or computer through [IPP printer mode](README.md#use-it-as-a-printer), and [raw printers](docs/usb.md#raw-printers).
 
 **Add yours.** Open a [device report](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), or edit this file in a pull request. Reports of what does *not* work are just as useful.
 
@@ -11,8 +11,8 @@ WSD (WS-Scan) scanner support is new and has not been tried on real hardware yet
 | Device | Connection | Platen | Print | Scan | Notes | Reported in |
 |---|---|---|---|---|---|---|
 | Canon PIXMA G6010 / G6000 series | Network (IPP, eSCL) | 0.1 and later | ✅ raster (no PDF), ink levels | ✅ glass | Two-sided printing not checked on paper. | maintainer |
-| Epson ET-4950 | Network (IPP, eSCL) | 1.0.0-rc.1 | ✅ raster (no PDF), two-sided, ink levels | ✅ glass, two-sided feeder | Only accepts encrypted connections: use `ipps://` for the printer and `https://` for the scanner, with `insecure_tls: true` on both. Back sides arrive upside down: set `rotate_back_sides: true`. | [#29](https://github.com/giovannirco/platen/issues/29) |
-| Epson L3270 | Network (IPP); scanner over WSD, through [AirSane](https://github.com/SimulPiscator/AirSane) with sane-airscan | — | ✅ | ⚠️ through AirSane | The scanner has no eSCL. AirSane looks for scanners only when it starts, so turn the device on first. | [#28](https://github.com/giovannirco/platen/issues/28) |
+| Epson ET-4950 | Network (IPP, eSCL) | 1.0.0-rc.1, 1.0.0-rc.2 | ✅ raster (no PDF), two-sided, ink levels | ✅ glass, two-sided feeder | Only accepts encrypted connections: use `ipps://` for the printer and `https://` for the scanner, with `insecure_tls: true` on both. Back sides arrive upside down: set `rotate_back_sides: true`. The feeder only notices paper put in while the device is awake: if a scan finds the feeder empty, wake it and insert the paper again. | [#29](https://github.com/giovannirco/platen/issues/29) |
+| Epson L3270 | Network (IPP, WSD) | 1.0.0-rc.2 | ✅ | ✅ over WSD, colour and gray | The scanner has no eSCL: use `url: "wsd://<address>"`. It may be off when Platen starts, and is found again after being turned off and on. | [#28](https://github.com/giovannirco/platen/issues/28) |
 
 ## Scanners
 

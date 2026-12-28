@@ -37,6 +37,8 @@ In a container, run Platen with `network_mode: host` so it reaches ipp-usb on `l
 
 ## Raw printers
 
+> **Not yet confirmed on real devices.** Raw printing is tested against fake printers only. If you use it, please [report how it went](https://github.com/giovannirco/platen/issues/new?template=device-report.yml).
+
 For a USB printer without IPP, configure it with `raw` and the device file:
 
 ```yaml

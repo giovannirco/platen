@@ -2,7 +2,7 @@
 
 Some all-in-ones scan only over **WSD** (Web Services on Devices, the WS-Scan protocol Windows uses) and not over eSCL (AirScan). Epson's L-series EcoTank printers are an example. Platen speaks WS-Scan itself, so such a scanner needs no AirSane or sane-airscan in between.
 
-WSD support is new and has not been tried on real hardware yet. If you use it, please [report](https://github.com/giovannirco/platen/issues/new?template=device-report.yml) what works and what does not.
+WSD scanning is confirmed on an Epson L3270 ([#28](https://github.com/giovannirco/platen/issues/28)). If you use it with another device, please [report](https://github.com/giovannirco/platen/issues/new?template=device-report.yml) what works and what does not.
 
 If your scanner also offers eSCL, use eSCL: it is the better-tested route. The Devices view says which protocol each scanner it finds on the network was found by.
 
