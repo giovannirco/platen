@@ -1,6 +1,6 @@
 # Platen 1.0.0
 
-What 1.0.0 adds, how each part behaves, and how it is configured and reached. Progress is tracked in [#36](https://github.com/giovannirco/platen/issues/36). Every part is reachable from the web interface, the REST API and MCP unless it says otherwise, and each part ships with its tests and its user documentation.
+What 1.0.0 adds, how each part behaves, and how it is configured and reached. It was tracked in [#36](https://github.com/giovannirco/platen/issues/36). Every part is reachable from the web interface, the REST API and MCP unless it says otherwise, and each part ships with its tests and its user documentation.
 
 ## Printing
 

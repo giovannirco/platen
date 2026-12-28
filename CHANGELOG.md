@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.0.0](https://github.com/giovannirco/platen/releases/tag/v1.0.0) — 2026-12-27
+
+Everything planned for 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)). The program is the same as 1.0.0-rc.2, which people confirmed on an Epson ET-4950 ([#29](https://github.com/giovannirco/platen/issues/29)) and an Epson L3270 ([#28](https://github.com/giovannirco/platen/issues/28)). Thank you for testing!
+
+New since 0.3:
+
+- **Scan presets**: saved scan settings with a destination, such as "feeder, two-sided, to Paperless with these tags", started with one tap, over REST, over MCP or from Home Assistant.
+- **WSD scanners**: scanners without eSCL, such as Epson's L series, work without AirSane in between. Confirmed on an Epson L3270. See [docs/wsd.md](docs/wsd.md).
+- **Home Assistant guide**: ink sensors, preset buttons and alerts ([docs/home-assistant.md](docs/home-assistant.md)).
+- The security and stability fixes that are also in 0.3.1.
+
+### Not yet confirmed on real devices
+
+These are tested against fake devices and are off until configured, but nobody has reported using them on real hardware yet. [Reports](https://github.com/giovannirco/platen/issues/new?template=device-report.yml) are very welcome.
+
+- **IPP printer mode** (`ipp_server`): printing from a phone's or computer's own print dialog through Platen.
+- **Raw printers** (`raw`): printers without IPP, over USB or port 9100.
+
+### Upgrade notes
+
+- From 0.3.x: nothing to change in a working configuration. Coming from 0.3.0, a printer whose configured address answers with a redirect, or a scanner that redirects to another host name, now fails with an error that names the address to configure instead.
+- The `latest` and `1.0` image tags now point to this release.
+
 ## [1.0.0-rc.2](https://github.com/giovannirco/platen/releases/tag/v1.0.0-rc.2) — 2026-12-27
 
 The second release candidate for 1.0.0 ([#36](https://github.com/giovannirco/platen/issues/36)): scanners that speak only WSD, and the fixes of a second security audit. If you run 1.0.0-rc.1, please update. It is a prerelease, so `latest` stays on the newest stable release.
