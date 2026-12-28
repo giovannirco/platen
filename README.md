@@ -14,7 +14,7 @@ It is one static binary. It needs no CUPS, no SANE, no Ghostscript and no driver
 
 ![The home page: ink levels, scanner and Paperless status](docs/img/home.png)
 
-> **Status: early.** Platen started as a homelab server and has a thorough test suite against fake devices, but it has been checked on few real devices (see [Tested with](#tested-with)). The supported install is a binary and systemd. Compose and Kubernetes files are examples. Reports from other devices are welcome.
+> **Status.** Platen has a thorough test suite against fake devices, and people have confirmed it on a few real ones (see [Tested with](#tested-with)). Two parts are not yet confirmed on real devices: [IPP printer mode](#use-it-as-a-printer) and [raw printers](docs/usb.md#raw-printers). The supported install is a binary and systemd. Compose and Kubernetes files are examples. Reports from other devices are welcome.
 
 Download binaries for Linux, macOS and Windows from [Releases](https://github.com/giovannirco/platen/releases). See the [changelog](CHANGELOG.md) for changes and the [upgrade guide](docs/deployment.md) for existing installations.
 
@@ -42,7 +42,7 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 
 - PDF, JPEG, PNG, GIF, TIFF, WebP, BMP and plain text; from an upload, a URL, a Paperless document, an earlier scan, or a file path you allow.
 - Works with printers that take PDF (sent untouched) and with printers that don't (rendered in-process and sent as PWG Raster).
-- Copies, two-sided printing in the IPP attributes (including the back-side rotation raster printers ask for), colour or black, draft/normal/high quality, paper size, page ranges. Duplex has not been checked on paper on the Canon; see [Tested with](#tested-with).
+- Copies, two-sided printing in the IPP attributes (including the back-side rotation raster printers ask for), colour or black, draft/normal/high quality, paper size, page ranges.
 - Printers without IPP: old lasers and receipt printers on a USB cable (`/dev/usb/lp0`) or a raw TCP port (9100). Platen renders the pages and sends them as PCL, PostScript or ESC/POS. See [Raw printers](docs/how-it-works.md#raw-printers).
 - Ink or toner levels, paper and printer state. Activity shows the jobs waiting at each printer, including those sent from other computers, and can cancel them.
 - **Test page and maintenance**: one sheet with a nozzle pattern per ink, colour and grey bars and alignment lines, plus a link to the printer's own maintenance page, where head cleaning and alignment are started.
@@ -53,7 +53,7 @@ Most network printers speak IPP Everywhere, and for printing a page from a lapto
 
 **Scan**
 
-- eSCL (AirScan) scanners, and WSD scanners that don't speak eSCL, such as Epson's EcoTank L-series, without AirSane or SANE (new, not yet tried on real hardware; see [WSD scanners](docs/wsd.md)).
+- eSCL (AirScan) scanners, and WSD scanners that don't speak eSCL, such as Epson's EcoTank L-series, without AirSane or SANE; see [WSD scanners](docs/wsd.md).
 - Flatbed and document feeder (two-sided when the feeder can), colour or gray, every resolution the scanner reports for the glass and for the feeder, common paper sizes or a custom area.
 - Skip blank pages in feeder scans, such as the empty backs of one-sided sheets scanned two-sided; the scan says how many were left out.
 - Multi-page documents from a flatbed: add pages one by one, reorder or remove them, get one PDF.
@@ -120,10 +120,10 @@ docker run --rm -p 127.0.0.1:8080:8080 -v platen-data:/data \
   -e PLATEN_PRINTER_URI=ipp://192.0.2.20/ipp/print \
   -e PLATEN_SCANNER_URL=http://192.0.2.20/eSCL \
   -e PLATEN_BASE_URL=http://127.0.0.1:8080 \
-  ghcr.io/giovannirco/platen:0.3.1
+  ghcr.io/giovannirco/platen:1.0.0
 ```
 
-To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v0.3.1](https://github.com/giovannirco/platen/releases/tag/v0.3.1); verify the release checksums before installing a binary.
+To reach that container from another machine, publish one explicit host address (`-p 192.0.2.10:8080:8080`) and keep `PLATEN_AUTH_TOKENS` set. The current release is [v1.0.0](https://github.com/giovannirco/platen/releases/tag/v1.0.0); verify the release checksums before installing a binary.
 
 The supported production install is a binary and systemd. Compose and Kubernetes examples are in [`deploy/`](deploy/) and are not that path. See [docs/deployment.md](docs/deployment.md), and the guides for a [Raspberry Pi](docs/raspberry-pi.md) and for [USB printers, scanners and print bridges](docs/usb.md).
 
@@ -183,6 +183,8 @@ auth:
 If a reverse proxy stands in front of Platen, name it in `server.trusted_proxies`, or every request looks as if it came from the proxy and none is trusted.
 
 ## Use it as a printer
+
+> **Not yet confirmed on real devices.** IPP printer mode passes CUPS' `ipptool` conformance tests, but nobody has reported printing from a phone or computer through it yet. It is off by default. If you use it, please [report how it went](https://github.com/giovannirco/platen/issues/new?template=device-report.yml).
 
 Platen can be a printer itself: macOS and iOS (AirPrint), Android (Mopria and the default print service), Windows and Linux (IPP Everywhere) add it from their own print dialog, with no driver. A PDF from a laptop then reaches a raster-only inkjet, and every job counts against the sheet limits and shows in the history with `via: ipp`.
 
@@ -341,14 +343,13 @@ Details and how to report a vulnerability are in [SECURITY.md](SECURITY.md).
 
 ## Tested with
 
-Platen should work with any printer that supports IPP with PDF, JPEG or PWG Raster, and any eSCL scanner; WSD scanner support is new. The devices people have checked, and what they found, are in **[SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md)**. Used Platen with a device that isn't there? Please [add it](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), whether it worked or not.
+Platen should work with any printer that supports IPP with PDF, JPEG or PWG Raster, and any eSCL or WSD scanner. The devices people have checked, and what they found, are in **[SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md)**. Used Platen with a device that isn't there? Please [add it](https://github.com/giovannirco/platen/issues/new?template=device-report.yml), whether it worked or not.
 
 Known limits:
 
 - Office documents are not converted. Print them to PDF first.
-- Duplex is implemented and unverified on paper.
-- Scanned pages can be rotated and corrected, but not yet cropped or deskewed.
-- URF (Apple Raster) is not implemented. The tested printer also accepts PWG Raster.
+- IPP printer mode and raw printers are not yet confirmed on real devices.
+- Platen reads Apple Raster (URF) from print dialogs, but does not send it: a printer needs PDF, JPEG or PWG Raster, or a raw language.
 - There is no per-tool permission model. See [SECURITY.md](SECURITY.md).
 
 ## How Platen is built
@@ -376,7 +377,7 @@ Platen stands on protocols and ideas from projects worth knowing: [CUPS](https:/
 
 ## Roadmap
 
-Platen 1.0.0 is planned in [docs/roadmap-1.0.md](docs/roadmap-1.0.md) and tracked in [#36](https://github.com/giovannirco/platen/issues/36): IPP printer mode, USB and raw printers (PCL, PostScript, receipt printers), Raspberry Pi builds, a devices view with network discovery, alerts, all scanner resolutions, crop and straighten, blank-page skipping, presets, scan to email, two-sided and ID card copies.
+What went into 1.0.0 is described in [docs/roadmap-1.0.md](docs/roadmap-1.0.md) and was tracked in [#36](https://github.com/giovannirco/platen/issues/36): IPP printer mode, USB and raw printers (PCL, PostScript, receipt printers), Raspberry Pi builds, a devices view with network discovery, alerts, all scanner resolutions, crop and straighten, blank-page skipping, presets, scan to email, two-sided and ID card copies.
 
 ## License
 
