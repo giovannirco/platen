@@ -58,6 +58,8 @@ For two-sided printing the printer says how it wants the back of each sheet (`pw
 
 ## Platen as a printer
 
+Not yet confirmed on real phones and computers; see [Use it as a printer](../README.md#use-it-as-a-printer).
+
 With `ipp_server.enabled`, Platen is also an IPP server: each configured printer is offered at `/ipp/print/<printer-id>` on the HTTP port, so `ipp://<host>:<port>/ipp/print/<id>` is a printer address. There is no second listener: IPP is an HTTP POST with `Content-Type: application/ipp`.
 
 - **Operations.** Get-Printer-Attributes, Validate-Job, Print-Job, Create-Job with Send-Document (one document per job), Get-Jobs, Get-Job-Attributes, Cancel-Job and Identify-Printer (which makes the real printer flash).
@@ -84,6 +86,8 @@ With `ipp_server.advertise`, `internal/mdns` announces every printer as `_ipp._t
 - **Limits.** One search runs at a time; requests during it wait for its result, which is reused for 10 seconds.
 
 ### Raw printers
+
+Not yet confirmed on real devices; see [USB printers](usb.md#raw-printers).
 
 Some printers have no IPP: older lasers with a USB cable or a JetDirect port, and receipt or label printers. Platen can print to them "raw": it renders every page itself and writes the job in the printer's own language. Configure one with `raw` instead of `uri` (see `platen.example.yaml`).
 
